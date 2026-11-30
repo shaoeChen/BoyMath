@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>原型 D｜名師帶想：南半球的海洋</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        primary: '#2563EB', 'primary-deep': '#1D4ED8', secondary: '#F59E0B',
+        accent: '#EC4899', ink: '#0F172A', muted: '#475569',
+        surface: '#EFF6FF', card: '#FFFFFF', line: '#E4ECFC',
+      },
+      fontFamily: {
+        display: ['"Baloo 2"', '"Noto Sans TC"', 'system-ui', 'sans-serif'],
+        body: ['"Noto Sans TC"', 'system-ui', 'sans-serif'],
+      },
+      boxShadow: {
+        soft: '0 1px 2px rgba(15,23,42,.04), 0 8px 24px rgba(15,23,42,.06)',
+        lift: '0 6px 16px rgba(37,99,235,.16), 0 24px 56px rgba(15,23,42,.12)',
+      },
+    }
+  }
+}
+</script>
+<style>
+  :root { --spring: cubic-bezier(.34, 1.56, .64, 1); }
+  body { font-family: "Noto Sans TC", system-ui, sans-serif; }
+  .blob { filter: blur(64px); }
+
+  .mark {
+    text-decoration: underline;
+    text-decoration-thickness: 3px;
+    text-underline-offset: 4px;
+    font-weight: 700;
+  }
+  .mark-amber { text-decoration-color: #F59E0B; background: #FEF3C7; }
+  .mark-blue { text-decoration-color: #2563EB; background: #DBEAFE; }
+  .mark-pink { text-decoration-color: #EC4899; background: #FCE7F3; }
+
+  .q-card {
+    transition: border-color .25s ease, box-shadow .25s ease;
+  }
+  .q-card.open {
+    border-color: #BFDBFE;
+    box-shadow: 0 6px 20px rgba(37,99,235,.08);
+  }
+  .q-badge { transition: background .25s ease, color .25s ease, transform .25s var(--spring); }
+  .q-card.open .q-badge { background: #2563EB; color: #fff; transform: scale(1.06); }
+
+  .hint {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition: grid-template-rows .35s var(--spring), opacity .3s ease;
+  }
+  .hint > div { overflow: hidden; }
+  .q-card.open .hint { grid-template-rows: 1fr; opacity: 1; }
+
+  .cell {
+    transition: background .3s ease, color .3s ease, transform .3s var(--spring);
+    color: #94A3B8;
+  }
+  .cell.on {
+    color: #0F172A;
+    background: #EFF6FF;
+  }
+  .cell.answer {
+    color: #fff;
+    background: #2563EB;
+    transform: scale(1.04);
+    box-shadow: 0 4px 14px rgba(37,99,235,.3);
+  }
+  .cell.answer .katex { color: #fff; }
+
+  .step-card { opacity: 0; transform: translateY(10px); }
+  .step-card.live { opacity: 1; transform: none; transition: opacity .4s var(--spring), transform .4s var(--spring); }
+
+  .fade-in { animation: fade-in .4s var(--spring) both; }
+  @keyframes fade-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  }
+</style>
+</head>
+<body class="bg-surface text-ink font-body min-h-dvh relative overflow-x-hidden">
+
+<div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+  <div class="blob absolute -top-24 -left-20 w-[420px] h-[420px] rounded-full bg-primary/20"></div>
+  <div class="blob absolute top-10 right-[-120px] w-[380px] h-[380px] rounded-full bg-accent/15"></div>
+  <div class="blob absolute bottom-[-160px] left-1/3 w-[460px] h-[460px] rounded-full bg-secondary/20"></div>
+</div>
+
+<main class="relative max-w-5xl mx-auto px-5 sm:px-8 py-8 sm:py-12">
+
+  <header class="mb-8">
+    <div class="flex items-center gap-3 mb-6">
+      <div class="w-11 h-11 rounded-2xl bg-primary text-white grid place-items-center font-display font-extrabold text-lg shadow-lift -rotate-6">B</div>
+      <div>
+        <p class="font-display text-lg font-bold leading-none">BoyMath <span class="text-muted font-normal text-sm">原型 D</span></p>
+        <p class="text-xs text-muted mt-1">名師帶想 · 不是把算式演完，而是先讓小孩想出關鍵</p>
+      </div>
+    </div>
+    <h1 class="font-display text-3xl sm:text-4xl font-extrabold leading-tight">這一題，先別急著算。</h1>
+    <p class="text-muted mt-2 leading-relaxed">先回答四個問題，答案會自己長出來；<br class="sm:hidden">四個問題就是這個題型的思考模式。</p>
+  </header>
+
+  <!-- 題型列 -->
+  <div class="flex flex-wrap items-center gap-2 mb-4">
+    <span class="text-xs px-2.5 py-1 rounded-full bg-primary/10 text-primary font-medium">分數四則運算（分數素養題）</span>
+    <span class="text-xs px-2.5 py-1 rounded-full bg-secondary/15 text-amber-700 font-medium">這型考：單位量與「部分的部分」</span>
+    <span class="text-xs px-2.5 py-1 rounded-full border border-line text-muted">建議叫：分數應用（部分的部分）</span>
+  </div>
+
+  <!-- 題目 -->
+  <section class="bg-card rounded-[26px] border border-line shadow-soft p-5 sm:p-6 mb-5">
+    <p class="text-xs text-muted mb-2">題目</p>
+    <p class="text-[17px] sm:text-lg leading-loose font-medium">
+      已知地球有 <span data-tex="\frac14" class="whitespace-nowrap"></span> 是陸地，<span class="mark mark-amber">其餘</span>的為海洋，而<span class="mark mark-blue">陸地的 <span data-tex="\frac34" class="whitespace-nowrap"></span></span>在北半球，則<span class="mark mark-pink">南半球的海洋</span>占地球的幾分之幾？
+    </p>
+    <div class="flex flex-wrap gap-2 mt-4">
+      <span class="text-xs px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200">「其餘」＝ 1 減</span>
+      <span class="text-xs px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">看到「占」先問「占誰的」</span>
+      <span class="text-xs px-2.5 py-1 rounded-full bg-pink-50 text-pink-700 border border-pink-200">兩次分類 → 畫 2×2 表</span>
+    </div>
+  </section>
+
+  <!-- 考什麼 -->
+  <section class="bg-ink text-white rounded-[26px] p-5 sm:p-6 mb-5">
+    <p class="text-xs text-white/60 mb-2">這題在考什麼</p>
+    <p class="font-display text-xl sm:text-2xl font-bold leading-snug">同一個「1」，被切了兩次。</p>
+    <p class="text-sm text-white/80 leading-relaxed mt-3">
+      先按半球把地球切成兩半，再按陸海把每一半切一次。真正要考的不是分數乘法，而是每個分數的<span class="text-white font-bold">單位</span>是誰——是地球，還是陸地。
+    </p>
+  </section>
+
+  <div class="grid lg:grid-cols-[1fr_360px] gap-5 items-start">
+
+    <!-- 問題 -->
+    <div>
+      <div class="flex items-end justify-between mb-3">
+        <div>
+          <h2 class="font-display text-xl font-bold">名師帶你想</h2>
+          <p class="text-sm text-muted mt-1">先自己回答，再點開。想錯沒關係，要知道自己哪一步想錯。</p>
+        </div>
+        <p class="text-sm text-muted shrink-0 ml-3"><span id="progress" class="font-display font-bold text-primary">0</span> / 4</p>
+      </div>
+
+      <ol class="space-y-3">
+        <li class="q-card bg-card rounded-2xl border border-line p-4 sm:p-5" data-q="1">
+          <div class="flex gap-3">
+            <span class="q-badge shrink-0 w-9 h-9 rounded-full grid place-items-center bg-surface text-primary font-display font-bold">1</span>
+            <div class="flex-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-2 mb-1">
+                <span class="text-[11px] px-2 py-0.5 rounded-full bg-surface text-muted font-medium">定錨</span>
+                <span class="text-[11px] text-muted">先把「全體」找出來</span>
+              </div>
+              <p class="font-medium leading-relaxed">這題的「全體」是誰？先把它設成多少？</p>
+              <div class="hint mt-3">
+                <div>
+                  <div class="rounded-xl bg-surface px-4 py-3 text-sm leading-relaxed">
+                    地球。把地球設成 <span data-tex="1"></span>；南北半球各占 <span data-tex="\frac12"></span>，合起來才是完整的 1。
+                    <p class="text-xs text-muted mt-2">沒有共同的 1，後面的分數不能加減。</p>
+                  </div>
+                </div>
+              </div>
+              <button type="button" class="reveal-btn mt-3 min-h-[40px] px-4 rounded-xl border border-line text-sm font-medium text-primary hover:border-primary cursor-pointer" data-q="1">想好了，看提示</button>
+            </div>
+          </div>
+        </li>
+
+        <li class="q-card bg-card rounded-2xl border border-line p-4 sm:p-5" data-q="2">
+          <div class="flex gap-3">
+            <span class="q-badge shrink-0 w-9 h-9 rounded-full grid place-items-center bg-surface text-primary font-display font-bold">2</span>
+            <div class="flex-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-2 mb-1">
+                <span class="text-[11px] px-2 py-0.5 rounded-full bg-surface text-muted font-medium">補餘</span>
+                <span class="text-[11px] text-muted">「其餘」就是扣掉</span>
+              </div>
+              <p class="font-medium leading-relaxed">陸地占 <span data-tex="\frac14"></span>，那海洋占多少？</p>
+              <div class="hint mt-3">
+                <div>
+                  <div class="rounded-xl bg-surface px-4 py-3 text-sm leading-relaxed">
+                    「其餘」＝全體扣掉陸地：<span data-tex="1-\frac14=\frac34"></span>。
+                    <p class="text-xs text-muted mt-2">這一步不是非算不可；但它是表格的「海洋」合計，最後拿來驗算，也可以拿來走另一條路。</p>
+                  </div>
+                </div>
+              </div>
+              <button type="button" class="reveal-btn mt-3 min-h-[40px] px-4 rounded-xl border border-line text-sm font-medium text-primary hover:border-primary cursor-pointer" data-q="2">想好了，看提示</button>
+            </div>
+          </div>
+        </li>
+
+        <li class="q-card bg-card rounded-2xl border border-line p-4 sm:p-5" data-q="3">
+          <div class="flex gap-3">
+            <span class="q-badge shrink-0 w-9 h-9 rounded-full grid place-items-center bg-surface text-primary font-display font-bold">3</span>
+            <div class="flex-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-2 mb-1">
+                <span class="text-[11px] px-2 py-0.5 rounded-full bg-surface text-muted font-medium">單位</span>
+                <span class="text-[11px] text-muted">「占誰的？」</span>
+              </div>
+              <p class="font-medium leading-relaxed">陸地的 <span data-tex="\frac34"></span> 在北半球。南半球的陸地，占「陸地」多少？又占「地球」多少？</p>
+              <div class="hint mt-3">
+                <div>
+                  <div class="rounded-xl bg-surface px-4 py-3 text-sm leading-relaxed">
+                    先確認：南北半球把地球分完，所以陸地不是在北方，就是在南方。<br>
+                    占陸地：<span data-tex="1-\frac34=\frac14"></span>；占地球：<span data-tex="\frac14\times\frac14=\frac1{16}"></span>。
+                    <p class="text-xs text-muted mt-2">關鍵：<span data-tex="\frac34"></span> 的單位是「陸地」，不是「地球」。分母看錯，整題就歪了。</p>
+                  </div>
+                </div>
+              </div>
+              <button type="button" class="reveal-btn mt-3 min-h-[40px] px-4 rounded-xl border border-line text-sm font-medium text-primary hover:border-primary cursor-pointer" data-q="3">想好了，看提示</button>
+            </div>
+          </div>
+        </li>
+
+        <li class="q-card bg-card rounded-2xl border border-line p-4 sm:p-5" data-q="4">
+          <div class="flex gap-3">
+            <span class="q-badge shrink-0 w-9 h-9 rounded-full grid place-items-center bg-surface text-primary font-display font-bold">4</span>
+            <div class="flex-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-2 mb-1">
+                <span class="text-[11px] px-2 py-0.5 rounded-full bg-surface text-muted font-medium">收束</span>
+                <span class="text-[11px] text-muted">全體減部分</span>
+              </div>
+              <p class="font-medium leading-relaxed">南半球的海洋，怎麼用已經知道的量算出來？</p>
+              <div class="hint mt-3">
+                <div>
+                  <div class="rounded-xl bg-surface px-4 py-3 text-sm leading-relaxed">
+                    南半球只有陸地和海洋兩種，所以：<span data-tex="\frac12-\frac1{16}=\frac8{16}-\frac1{16}=\frac7{16}"></span>。
+                    <p class="text-xs text-muted mt-2">先通分再相減，答案就出來了。</p>
+                  </div>
+                </div>
+              </div>
+              <button type="button" class="reveal-btn mt-3 min-h-[40px] px-4 rounded-xl border border-line text-sm font-medium text-primary hover:border-primary cursor-pointer" data-q="4">想好了，看提示</button>
+            </div>
+          </div>
+        </li>
+      </ol>
+
+      <div id="keyMove" class="hidden mt-4 rounded-xl bg-primary/5 border border-primary/15 px-4 py-3">
+        <p class="text-[11px] text-primary font-medium mb-1">破題句（四個問題接起來的那一句）</p>
+        <p class="text-sm leading-relaxed font-medium">先算南半球的陸地，再用南半球扣掉它。</p>
+      </div>
+
+      <div class="flex flex-wrap gap-2 mt-4">
+        <button type="button" id="revealAll" class="min-h-[44px] px-4 rounded-xl bg-primary text-white text-sm font-medium hover:bg-primary-deep cursor-pointer">一次看完（家長模式）</button>
+        <button type="button" id="reset" class="min-h-[44px] px-4 rounded-xl border border-line text-sm text-muted hover:border-primary hover:text-primary cursor-pointer">重新想一次</button>
+      </div>
+    </div>
+
+    <!-- 表格 -->
+    <aside class="lg:sticky lg:top-6">
+      <div class="bg-card rounded-[26px] border border-line shadow-soft p-4 sm:p-5">
+        <div class="flex items-center justify-between mb-1">
+          <p class="font-display font-bold">把它填成一張表</p>
+          <span class="text-[11px] px-2 py-0.5 rounded-full bg-surface text-muted">工具</span>
+        </div>
+        <p class="text-xs text-muted leading-relaxed mb-3">每一列合計是 1/2，每一行合計是陸地或海洋。填滿，答案就浮出來。</p>
+
+        <div class="overflow-x-auto -mx-1 px-1">
+          <table class="w-full border-separate border-spacing-1.5 text-sm">
+            <thead>
+              <tr>
+                <th class="w-14"></th>
+                <th class="font-medium text-muted text-xs py-1">陸地</th>
+                <th class="font-medium text-muted text-xs py-1">海洋</th>
+                <th class="font-medium text-muted text-xs py-1">合計</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th class="text-xs font-medium text-muted text-left">北半球</th>
+                <td class="cell text-center rounded-lg py-2.5 font-medium" data-cell="n-land" data-math="\frac3{16}">?</td>
+                <td class="cell text-center rounded-lg py-2.5 font-medium" data-cell="n-sea" data-math="\frac5{16}">?</td>
+                <td class="cell text-center rounded-lg py-2.5 font-medium" data-cell="n-total" data-math="\frac12">?</td>
+              </tr>
+              <tr>
+                <th class="text-xs font-medium text-muted text-left">南半球</th>
+                <td class="cell text-center rounded-lg py-2.5 font-medium" data-cell="s-land" data-math="\frac1{16}">?</td>
+                <td class="cell text-center rounded-lg py-2.5 font-medium" data-cell="s-sea" data-math="\frac7{16}">?</td>
+                <td class="cell text-center rounded-lg py-2.5 font-medium" data-cell="s-total" data-math="\frac12">?</td>
+              </tr>
+              <tr>
+                <th class="text-xs font-medium text-muted text-left">合計</th>
+                <td class="cell text-center rounded-lg py-2.5 font-medium" data-cell="land-total" data-math="\frac14">?</td>
+                <td class="cell text-center rounded-lg py-2.5 font-medium" data-cell="sea-total" data-math="\frac34">?</td>
+                <td class="cell text-center rounded-lg py-2.5 font-medium" data-cell="all-total" data-math="1">?</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+      </div>
+
+      <p class="text-xs text-muted leading-relaxed mt-3 px-1">
+        這張表不是這題專用。下一次看到「男女 × 近視」「白天晚上 × 有座位」，同一招。
+      </p>
+    </aside>
+  </div>
+
+  <!-- 看完思考才解鎖算式 -->
+  <div id="stepsGate" class="mt-8 bg-card rounded-[26px] border border-dashed border-line p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4">
+    <div class="flex-1">
+      <p class="font-display font-bold">四個問題想完了嗎？</p>
+      <p class="text-sm text-muted mt-1" id="gateHint">想過再看算式，效果差很多。真的卡住也可以直接看。</p>
+    </div>
+    <button type="button" id="showSteps" class="min-h-[48px] px-5 rounded-xl bg-primary text-white font-medium hover:bg-primary-deep cursor-pointer shrink-0">看算式</button>
+  </div>
+
+  <div id="afterSteps" class="hidden">
+
+  <!-- 解題流程 -->
+  <section class="mt-8">
+    <div class="flex items-end justify-between mb-3">
+      <div>
+        <h2 class="font-display text-xl font-bold">想通了，再來看算式</h2>
+        <p class="text-sm text-muted mt-1">現在每一拍都只是把剛才想的事寫下來。</p>
+      </div>
+      <span class="text-xs text-muted shrink-0 ml-3">4 拍</span>
+    </div>
+
+    <ol class="space-y-3">
+      <li class="step-card live bg-card rounded-2xl border border-line p-4 sm:p-5">
+        <div class="flex gap-3">
+          <span class="shrink-0 w-8 h-8 rounded-full grid place-items-center text-sm font-display font-bold bg-primary text-white">1</span>
+          <div class="flex-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <p class="font-medium">定錨：地球設成 1</p>
+              <span class="text-[11px] px-2 py-0.5 rounded-full bg-surface text-muted">對應思考點 1</span>
+            </div>
+            <p class="text-xs text-muted mt-1">為什麼：先有共同的 1，後面的分數才能加減。</p>
+            <div class="mt-2 text-center text-[15px]"><span data-tex="\text{北半球}=\text{南半球}=\frac12"></span></div>
+          </div>
+        </div>
+      </li>
+
+      <li class="step-card live bg-card rounded-2xl border border-line p-4 sm:p-5">
+        <div class="flex gap-3">
+          <span class="shrink-0 w-8 h-8 rounded-full grid place-items-center text-sm font-display font-bold bg-primary text-white">2</span>
+          <div class="flex-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <p class="font-medium">補餘：海洋是 3/4</p>
+              <span class="text-[11px] px-2 py-0.5 rounded-full bg-surface text-muted">對應思考點 2</span>
+            </div>
+            <p class="text-xs text-muted mt-1">為什麼：「其餘」就是全體扣掉陸地。</p>
+            <div class="mt-2 text-center text-[15px]"><span data-tex="1-\frac14=\frac34"></span></div>
+          </div>
+        </div>
+      </li>
+
+      <li class="step-card live bg-card rounded-2xl border border-line p-4 sm:p-5">
+        <div class="flex gap-3">
+          <span class="shrink-0 w-8 h-8 rounded-full grid place-items-center text-sm font-display font-bold bg-primary text-white">3</span>
+          <div class="flex-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <p class="font-medium">單位：南半球的陸地是 1/16</p>
+              <span class="text-[11px] px-2 py-0.5 rounded-full bg-surface text-muted">對應思考點 3</span>
+            </div>
+            <p class="text-xs text-muted mt-1">為什麼：先問「占誰的」；3/4 是占陸地，南半球陸地是陸地的 1/4。</p>
+            <div class="mt-2 text-center text-[15px]"><span data-tex="\frac14\times\left(1-\frac34\right)=\frac14\times\frac14=\frac1{16}"></span></div>
+          </div>
+        </div>
+      </li>
+
+      <li class="step-card live bg-card rounded-2xl border-2 border-primary/30 p-4 sm:p-5">
+        <div class="flex gap-3">
+          <span class="shrink-0 w-8 h-8 rounded-full grid place-items-center text-sm font-display font-bold bg-primary text-white">4</span>
+          <div class="flex-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <p class="font-medium">收束：南半球的海洋是 7/16</p>
+              <span class="text-[11px] px-2 py-0.5 rounded-full bg-primary/10 text-primary">對應思考點 4</span>
+            </div>
+            <p class="text-xs text-muted mt-1">為什麼：南半球只有陸地和海洋兩種，扣掉陸地就是海洋。</p>
+            <div class="mt-2 text-center text-[15px]"><span data-tex="\frac12-\frac1{16}=\frac8{16}-\frac1{16}=\frac7{16}"></span></div>
+          </div>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <!-- 易錯點 -->
+  <section class="mt-8 grid sm:grid-cols-2 gap-4">
+    <div class="bg-red-50 rounded-[26px] border border-red-100 p-5">
+      <h2 class="font-display text-lg font-bold text-red-700 mb-3">這裡最容易錯</h2>
+      <ul class="space-y-3 text-sm leading-relaxed">
+        <li class="flex gap-2">
+          <span class="shrink-0 w-5 h-5 rounded-full bg-red-600 text-white grid place-items-center text-xs font-bold">1</span>
+          <p><span class="font-medium">單位看錯。</span>「陸地的 3/4」不是「地球的 3/4」；3/16 是北半球陸地，不是答案。</p>
+        </li>
+        <li class="flex gap-2">
+          <span class="shrink-0 w-5 h-5 rounded-full bg-red-600 text-white grid place-items-center text-xs font-bold">2</span>
+          <p><span class="font-medium">亂乘。</span><span data-tex="\frac12\times\frac34=\frac38"></span> 是「南半球的 3/4」，不是南半球的海洋。</p>
+        </li>
+        <li class="flex gap-2">
+          <span class="shrink-0 w-5 h-5 rounded-full bg-red-600 text-white grid place-items-center text-xs font-bold">3</span>
+          <p><span class="font-medium">沒通分。</span><span data-tex="\frac12-\frac1{16}"></span> 要先換成 <span data-tex="\frac8{16}"></span>。</p>
+        </li>
+      </ul>
+    </div>
+
+    <div class="bg-emerald-50 rounded-[26px] border border-emerald-100 p-5">
+      <h2 class="font-display text-lg font-bold text-emerald-700 mb-3">用表格驗算，不用重算</h2>
+      <ul class="space-y-3 text-sm leading-relaxed">
+        <li class="flex gap-2"><span class="text-emerald-600 font-bold">✓</span><p>南半球：<span data-tex="\frac1{16}+\frac7{16}=\frac12"></span></p></li>
+        <li class="flex gap-2"><span class="text-emerald-600 font-bold">✓</span><p>海洋總量：<span data-tex="\frac5{16}+\frac7{16}=\frac34"></span></p></li>
+        <li class="flex gap-2"><span class="text-emerald-600 font-bold">✓</span><p>全部：<span data-tex="\frac14+\frac34=1"></span></p></li>
+      </ul>
+      <p class="text-xs text-emerald-700/80 mt-3">另一條路：北半球海洋是 <span data-tex="\frac5{16}"></span>，從海洋總量 <span data-tex="\frac34"></span> 扣掉，也會得到 <span data-tex="\frac7{16}"></span>。兩條路都通，代表表格是對的。</p>
+      <p class="text-xs text-emerald-700/80 mt-2">「行列合計對得上」就是驗算，比重新算一次快。</p>
+    </div>
+  </section>
+
+  <!-- 帶走 -->
+  <section class="mt-5 bg-ink text-white rounded-[26px] p-5 sm:p-6">
+    <p class="text-xs text-white/60 mb-2">帶走一句話</p>
+    <p class="font-display text-xl sm:text-2xl font-bold leading-snug">看到「占」先問「占誰的」；<br>兩次分類就畫 2×2 表；<br>行列合計就是驗算。</p>
+  </section>
+
+  <!-- 題型卡 -->
+  <section class="mt-8 bg-card rounded-[26px] border border-line shadow-soft p-5 sm:p-6">
+    <div class="flex items-center justify-between mb-4">
+      <div>
+        <p class="text-xs text-muted mb-1">下次看到同型題，先拿出這張</p>
+        <h2 class="font-display text-xl font-bold">題型卡：分數應用（部分的部分）</h2>
+      </div>
+      <span class="hidden sm:inline text-xs px-2.5 py-1 rounded-full bg-primary/10 text-primary font-medium">可重複使用</span>
+    </div>
+    <dl class="grid sm:grid-cols-2 gap-x-6 gap-y-4 text-sm leading-relaxed">
+      <div>
+        <dt class="text-xs text-muted mb-1">辨識特徵</dt>
+        <dd>兩個以上的「占……的幾分之幾」，而且分母指的不是同一個東西。</dd>
+      </div>
+      <div>
+        <dt class="text-xs text-muted mb-1">思考模式</dt>
+        <dd>定錨 → 補餘 → 單位 → 收束（依題目取用）</dd>
+      </div>
+      <div>
+        <dt class="text-xs text-muted mb-1">工具</dt>
+        <dd>2×2 分類表；列合計、行合計互相檢查。</dd>
+      </div>
+      <div>
+        <dt class="text-xs text-muted mb-1">易錯</dt>
+        <dd>單位看錯、直接乘、沒通分。</dd>
+      </div>
+    </dl>
+  </section>
+
+  </div><!-- /afterSteps -->
+
+  <footer class="mt-8 text-center text-xs text-muted leading-relaxed">
+    原型 D · 用題庫裡那道「南半球的海洋」試玩<br>
+    正式版：題型卡（存一次、重複用）＋ 每題的思考點（跟著題目存）＋ 每拍的「為什麼」。
+  </footer>
+</main>
+
+<script>
+  const cellsByQ = {
+    1: ['n-total', 's-total', 'all-total'],
+    2: ['land-total', 'sea-total'],
+    3: ['n-land', 's-land'],
+    4: ['n-sea', 's-sea'],
+  };
+  let opened = new Set();
+
+  function renderMath(text, node) {
+    node.replaceChildren();
+    if (text.includes('\\')) {
+      katex.render(text, node, { throwOnError: false });
+    } else {
+      node.textContent = text;
+    }
+  }
+
+  // 先把所有 data-tex 排好版
+  document.querySelectorAll('[data-tex]').forEach((node) => {
+    const tex = node.getAttribute('data-tex');
+    katex.render(tex, node, { throwOnError: false });
+  });
+
+  function revealCell(name) {
+    const cell = document.querySelector(`[data-cell="${name}"]`);
+    if (!cell || cell.classList.contains('on')) return;
+    const math = cell.getAttribute('data-math');
+    renderMath(math, cell);
+    cell.classList.add('on');
+    if (name === 's-sea') cell.classList.add('answer');
+  }
+
+  function update() {
+    document.getElementById('progress').textContent = String(opened.size);
+    const left = 4 - opened.size;
+    document.getElementById('gateHint').textContent =
+      left === 0
+        ? '四個都想過了。現在看算式，會發現它只是把你剛才想的事寫下來。'
+        : `還有 ${left} 個問題。想過再看算式，效果差很多；真的卡住也可以直接看。`;
+    document.querySelectorAll('.reveal-btn').forEach((button) => {
+      if (opened.has(Number(button.dataset.q))) {
+        button.textContent = '已想通 ✓';
+        button.classList.add('opacity-50', 'pointer-events-none');
+        button.setAttribute('aria-expanded', 'true');
+      }
+    });
+    if (opened.has(4)) {
+      document.getElementById('keyMove').classList.remove('hidden');
+      document.getElementById('keyMove').classList.add('fade-in');
+    }
+  }
+
+  function openQuestion(q) {
+    if (!opened.has(q)) {
+      opened.add(q);
+      const card = document.querySelector(`.q-card[data-q="${q}"]`);
+      card.classList.add('open');
+      cellsByQ[q].forEach(revealCell);
+    }
+    update();
+  }
+
+  document.querySelectorAll('.reveal-btn').forEach((button) => {
+    button.setAttribute('aria-expanded', 'false');
+    button.addEventListener('click', () => openQuestion(Number(button.dataset.q)));
+  });
+
+  function showAfter() {
+    const box = document.getElementById('afterSteps');
+    if (box.classList.contains('hidden')) {
+      box.classList.remove('hidden');
+      box.classList.add('fade-in');
+      box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  document.getElementById('showSteps').addEventListener('click', showAfter);
+
+  document.getElementById('revealAll').addEventListener('click', () => {
+    [1, 2, 3, 4].forEach(openQuestion);
+    document.querySelectorAll('.reveal-btn').forEach((button) => {
+      button.classList.add('opacity-50', 'pointer-events-none');
+      button.textContent = '已想通 ✓';
+    });
+    showAfter();
+  });
+
+  document.getElementById('reset').addEventListener('click', () => {
+    opened = new Set();
+    document.querySelectorAll('.q-card').forEach((card) => card.classList.remove('open'));
+    document.querySelectorAll('.cell').forEach((cell) => {
+      cell.classList.remove('on', 'answer');
+      cell.textContent = '?';
+    });
+    document.querySelectorAll('.reveal-btn').forEach((button) => {
+      button.textContent = '想好了，看提示';
+      button.classList.remove('opacity-50', 'pointer-events-none');
+      button.setAttribute('aria-expanded', 'false');
+    });
+    document.getElementById('keyMove').classList.add('hidden');
+    document.getElementById('afterSteps').classList.add('hidden');
+    document.getElementById('progress').textContent = '0';
+    update();
+  });
+
+  // 截圖或家長模式用：?all=1
+  if (new URLSearchParams(location.search).get('all') === '1') {
+    [1, 2, 3, 4].forEach(openQuestion);
+    document.querySelectorAll('.reveal-btn').forEach((button) => {
+      button.classList.add('opacity-50', 'pointer-events-none');
+      button.textContent = '已想通 ✓';
+    });
+    showAfter();
+  }
+</script>
+</body>
+</html>

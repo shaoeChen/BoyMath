@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BoyMath</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        primary: '#2563EB', 'primary-deep': '#1D4ED8', secondary: '#F59E0B',
+        accent: '#EC4899', ink: '#0F172A', muted: '#475569',
+        surface: '#EFF6FF', card: '#FFFFFF', line: '#E4ECFC',
+      },
+      fontFamily: {
+        display: ['"Baloo 2"', '"Noto Sans TC"', 'system-ui', 'sans-serif'],
+        body: ['"Noto Sans TC"', 'system-ui', 'sans-serif'],
+      },
+      boxShadow: {
+        soft: '0 1px 2px rgba(15,23,42,.04), 0 8px 24px rgba(15,23,42,.06)',
+        lift: '0 6px 16px rgba(37,99,235,.16), 0 24px 56px rgba(15,23,42,.12)',
+      },
+    }
+  }
+}
+</script>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body class="bg-surface text-ink font-body min-h-dvh relative overflow-x-hidden">
+
+<div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+  <div class="blob absolute -top-24 -left-20 w-[420px] h-[420px] rounded-full bg-primary/20"></div>
+  <div class="blob absolute top-10 right-[-120px] w-[380px] h-[380px] rounded-full bg-accent/15"></div>
+  <div class="blob absolute bottom-[-160px] left-1/3 w-[460px] h-[460px] rounded-full bg-secondary/20"></div>
+</div>
+
+<!-- 首頁 -->
+<div id="view-home" class="relative min-h-dvh flex flex-col">
+  <header class="px-6 sm:px-10 pt-8 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-12 h-12 rounded-2xl bg-primary text-white grid place-items-center font-display font-800 text-xl shadow-lift -rotate-6">B</div>
+      <div>
+        <h1 class="font-display text-2xl font-800 leading-none tracking-tight">BoyMath</h1>
+        <p class="text-xs text-muted mt-1">數學不會就是不會？先拍下來。</p>
+      </div>
+    </div>
+    <div class="hidden sm:flex items-center gap-2 text-sm bg-card/70 backdrop-blur px-4 py-2 rounded-full border border-line">
+      <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+      <span class="text-muted">區網模式</span>
+      <span id="hostBadge" class="text-xs text-muted/70 font-mono"></span>
+    </div>
+  </header>
+
+  <main class="flex-1 px-6 sm:px-10 py-10 sm:py-14 max-w-6xl w-full mx-auto">
+    <div class="mb-8 sm:mb-10">
+      <h2 class="font-display text-3xl sm:text-4xl font-800 leading-tight">今天要從哪一題開始？</h2>
+      <p class="text-muted mt-2">拍一題新的、翻翻以前的、或者考前衝一下。</p>
+    </div>
+
+    <div class="grid gap-5 sm:grid-cols-3">
+      <button type="button" data-open="upload" class="entry text-left rounded-[26px] bg-card border border-line p-6 shadow-soft hover:shadow-lift hover:-translate-y-1 cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30">
+        <div class="w-14 h-14 rounded-2xl bg-primary/10 text-primary grid place-items-center mb-5">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6.8 6.2A2.3 2.3 0 0 1 5.2 7.2l-1.1.2A2.25 2.25 0 0 0 2.25 9.6V18A2.25 2.25 0 0 0 4.5 20.25h15A2.25 2.25 0 0 0 21.75 18V9.6a2.25 2.25 0 0 0-1.8-2.2l-1.1-.2a2.3 2.3 0 0 1-1.6-1.1l-.8-1.3a2.2 2.2 0 0 0-1.8-1 48 48 0 0 0-5.2 0 2.2 2.2 0 0 0-1.8 1l-.8 1.3Z"/><circle cx="12" cy="13" r="3.2"/></svg>
+        </div>
+        <h3 class="font-display text-xl font-700">拍一題</h3>
+        <p class="text-sm text-muted mt-1.5 leading-relaxed">題目拍下來，我一步一步解給你看，順便收進題庫。</p>
+        <span class="inline-flex items-center gap-1 text-primary text-sm font-medium mt-4">開始
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h13m0 0-5.5-5.5M18 12l-5.5 5.5"/></svg>
+        </span>
+      </button>
+
+      <button type="button" data-open="library" class="entry text-left rounded-[26px] bg-card border border-line p-6 shadow-soft hover:shadow-lift hover:-translate-y-1 cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/30">
+        <div class="w-14 h-14 rounded-2xl bg-accent/10 text-accent grid place-items-center mb-5">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.4"/><path stroke-linecap="round" d="m16 16 4.2 4.2"/></svg>
+        </div>
+        <h3 class="font-display text-xl font-700">翻題庫</h3>
+        <p class="text-sm text-muted mt-1.5 leading-relaxed" id="home-library-summary">看看已經存了哪些題型。</p>
+        <span class="inline-flex items-center gap-1 text-accent text-sm font-medium mt-4">去看看
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h13m0 0-5.5-5.5M18 12l-5.5 5.5"/></svg>
+        </span>
+      </button>
+
+      <button type="button" data-open="practice" class="entry text-left rounded-[26px] bg-card border border-line p-6 shadow-soft hover:shadow-lift hover:-translate-y-1 cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-secondary/40">
+        <div class="w-14 h-14 rounded-2xl bg-secondary/15 text-secondary grid place-items-center mb-5">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.9v11.4M12 6.9C10.6 5.9 8.7 5.4 6.2 5.4c-.9 0-1.7.8-1.7 1.7v8.6c0 .9.8 1.7 1.7 1.7 2.5 0 4.4.5 5.8 1.5M12 6.9c1.4-1 3.3-1.5 5.8-1.5.9 0 1.7.8 1.7 1.7v8.6c0 .9-.8 1.7-1.7 1.7-2.5 0-4.4.5-5.8 1.5"/></svg>
+        </div>
+        <h3 class="font-display text-xl font-700">考前衝</h3>
+        <p class="text-sm text-muted mt-1.5 leading-relaxed">挑題型，出幾題像的。你自己算完再對答案。</p>
+        <span class="inline-flex items-center gap-1 text-secondary text-sm font-medium mt-4">開始練
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h13m0 0-5.5-5.5M18 12l-5.5 5.5"/></svg>
+        </span>
+      </button>
+    </div>
+
+    <section class="mt-10">
+      <h3 class="font-display text-lg font-700 mb-3">你目前的樣子</h3>
+      <div class="grid sm:grid-cols-3 gap-3">
+        <div class="bg-card/80 backdrop-blur rounded-2xl border border-line p-5">
+          <p class="text-xs text-muted">題型</p>
+          <p class="font-display text-3xl font-800 mt-1" id="stat-types">0</p>
+          <p class="text-xs text-muted mt-1">種</p>
+        </div>
+        <div class="bg-card/80 backdrop-blur rounded-2xl border border-line p-5">
+          <p class="text-xs text-muted">題目</p>
+          <p class="font-display text-3xl font-800 mt-1" id="stat-problems">0</p>
+          <p class="text-xs text-muted mt-1">題</p>
+        </div>
+        <button type="button" data-open="upload" class="bg-primary text-white rounded-2xl p-5 text-left hover:brightness-105 cursor-pointer">
+          <p class="text-xs text-white/70">下一步</p>
+          <p class="font-display text-lg font-700 mt-1.5">拍一題進來</p>
+          <p class="text-xs text-white/70 mt-1">題庫就會長大</p>
+        </button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- 拍題面板 -->
+<div id="panel-upload" class="panel hidden fixed inset-0 z-40 bg-surface overflow-y-auto">
+  <div class="sticky top-0 z-20 bg-surface/95 backdrop-blur border-b border-line">
+    <div class="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between gap-3">
+      <button type="button" data-close class="inline-flex items-center gap-1.5 text-sm text-muted hover:text-primary min-h-[44px] cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 12H5m0 0 5.5-5.5M5 12l5.5 5.5"/></svg>
+        回上一頁
+      </button>
+      <button type="button" id="btnTop" class="back-to-top hidden min-h-[44px] px-3 rounded-full border border-line bg-card text-xs font-medium text-primary hover:border-primary cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+        <span class="inline-flex items-center gap-1">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 19V5m0 0-5.5 5.5M12 5l5.5 5.5"/></svg>
+          回最上面
+        </span>
+      </button>
+    </div>
+  </div>
+
+  <div class="max-w-5xl mx-auto px-6 py-8">
+    <div class="grid lg:grid-cols-2 gap-5 items-start">
+      <div class="bg-card rounded-[26px] border border-line shadow-soft p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-display text-xl font-700">拍題目</h2>
+          <span class="text-xs px-2.5 py-1 rounded-full bg-primary/10 text-primary font-medium">1 / 3</span>
+        </div>
+        <div class="relative aspect-[4/3] rounded-2xl overflow-hidden bg-ink grid place-items-center">
+          <video id="cam" playsinline muted class="absolute inset-0 w-full h-full object-cover hidden"></video>
+          <img id="shot" alt="拍下來的題目" class="absolute inset-0 w-full h-full object-contain hidden">
+          <div id="camPlaceholder" class="text-center px-6">
+            <svg class="w-10 h-10 mx-auto text-white/60" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6.8 6.2A2.3 2.3 0 0 1 5.2 7.2l-1.1.2A2.25 2.25 0 0 0 2.25 9.6V18A2.25 2.25 0 0 0 4.5 20.25h15A2.25 2.25 0 0 0 21.75 18V9.6a2.25 2.25 0 0 0-1.8-2.2l-1.1-.2a2.3 2.3 0 0 1-1.6-1.1l-.8-1.3a2.2 2.2 0 0 0-1.8-1 48 48 0 0 0-5.2 0 2.2 2.2 0 0 0-1.8 1l-.8 1.3Z"/><circle cx="12" cy="13" r="3.2"/></svg>
+            <p class="text-white/60 text-sm mt-2" id="camMsg">按下面的鈕開相機</p>
+          </div>
+        </div>
+        <div class="mt-4 flex gap-3">
+          <button type="button" id="btnCam" class="flex-1 min-h-[48px] rounded-xl bg-primary text-white font-medium hover:bg-primary-deep active:scale-[.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">開啟相機</button>
+          <button type="button" id="btnShot" disabled class="flex-1 min-h-[48px] rounded-xl bg-ink text-white font-medium hover:opacity-90 active:scale-[.98] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">拍照</button>
+        </div>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <input type="file" id="fileInput" accept="image/*" capture="environment" class="sr-only">
+          <label class="inline-flex items-center min-h-[44px] px-4 rounded-xl border border-line bg-card text-sm font-medium text-muted hover:border-primary cursor-pointer">
+            從照片選
+            <input type="file" id="filePick" accept="image/*" class="sr-only">
+          </label>
+        </div>
+      </div>
+
+      <div class="space-y-5">
+        <div class="bg-card rounded-[26px] border border-line shadow-soft p-5">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="font-display text-xl font-700">解題流程</h2>
+            <span class="text-xs px-2.5 py-1 rounded-full bg-primary/10 text-primary font-medium">2 / 3</span>
+          </div>
+
+          <p id="idle" class="rounded-2xl border border-dashed border-line py-10 text-center text-sm text-muted">拍完題目，這裡會一拍一拍演給你看</p>
+
+          <div id="loading" class="hidden rounded-2xl bg-surface py-10 text-center">
+            <div class="inline-flex gap-1.5" aria-hidden="true">
+              <span class="bounce-dot w-2.5 h-2.5 rounded-full bg-primary"></span>
+              <span class="bounce-dot w-2.5 h-2.5 rounded-full bg-primary" style="animation-delay:120ms"></span>
+              <span class="bounce-dot w-2.5 h-2.5 rounded-full bg-primary" style="animation-delay:240ms"></span>
+            </div>
+            <p class="text-sm text-muted mt-3">在想這題…（第一次可能要等久一點；算完會自動存進題庫）</p>
+          </div>
+
+          <div id="solution" class="hidden">
+            <div class="rounded-2xl bg-surface px-4 py-3 mb-4 flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <p class="text-xs text-muted mb-1">題目</p>
+                <p class="font-medium" id="problemText"></p>
+              </div>
+              <button type="button" id="btnDiscard" class="hidden shrink-0 min-h-[44px] px-3 rounded-lg border border-line text-xs text-red-600 hover:border-red-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">不要這題</button>
+            </div>
+
+            <div id="patternCard" class="hidden mb-4"></div>
+
+            <div id="thinkingCard" class="hidden mb-4">
+              <div class="flex items-center justify-between mb-2">
+                <h3 class="font-display font-bold">先想一想</h3>
+                <span class="text-xs text-muted"><span id="questionProgress">0</span> / <span id="questionTotal">0</span></span>
+              </div>
+              <ol id="questionList" class="space-y-2"></ol>
+              <div id="keyMove" class="hidden mt-3 rounded-xl bg-primary/5 border border-primary/15 px-4 py-3">
+                <p class="text-[11px] text-primary font-medium mb-1">破題句</p>
+                <p class="text-sm leading-relaxed font-medium" id="keyMoveText"></p>
+              </div>
+            </div>
+
+            <div id="stepGate" class="hidden mb-4 rounded-2xl border border-dashed border-line p-4">
+              <p class="text-sm leading-relaxed" id="stepGateHint">先想一想，再看解題。</p>
+              <div class="flex flex-wrap gap-2 mt-3">
+                <button type="button" id="btnStartSteps" class="flex-1 min-h-[44px] rounded-xl bg-primary text-white font-medium hover:bg-primary-deep cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">看解題</button>
+                <button type="button" id="btnSkipThinking" class="min-h-[44px] px-4 rounded-xl border border-line text-sm text-muted hover:border-primary hover:text-primary cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">直接看解題</button>
+              </div>
+            </div>
+
+            <ol id="stepList" class="space-y-3 hidden"></ol>
+            <div id="stepActions" class="mt-4 flex gap-3 hidden">
+              <button type="button" id="btnNext" class="flex-1 min-h-[48px] rounded-xl bg-primary text-white font-medium hover:bg-primary-deep active:scale-[.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">下一拍</button>
+              <button type="button" id="btnFail" class="min-h-[48px] px-4 rounded-xl border border-line text-muted font-medium hover:border-primary hover:text-primary cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">重新生成</button>
+            </div>
+          </div>
+
+          <div id="answerBox" class="hidden mt-4 rounded-2xl bg-primary text-white px-5 py-4 flex items-center justify-between">
+            <div><p class="text-xs text-white/70">答案</p><p class="font-display text-2xl font-800" id="answerText"></p></div>
+            <svg class="w-9 h-9 text-white/80" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.8 9 17.3l10.5-10.6"/></svg>
+          </div>
+        </div>
+
+        <div id="naming" class="bg-card rounded-[26px] border border-line shadow-soft p-5 opacity-50 pointer-events-none">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="font-display text-xl font-700">這是哪種題型？</h2>
+            <span class="text-xs px-2.5 py-1 rounded-full bg-primary/10 text-primary font-medium">3 / 3</span>
+          </div>
+          <p class="text-sm text-muted mb-3" id="namingHint">看完解題再取名字。</p>
+          <div id="patternChips" class="flex gap-2 flex-wrap mb-3"></div>
+          <label for="categoryInput" class="block text-xs text-muted mb-1">大分類</label>
+          <input id="categoryInput" type="text" placeholder="例如：分數四則運算" class="w-full min-h-[48px] rounded-xl border border-line px-4 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
+          <label for="patternInput" class="block text-xs text-muted mt-3 mb-1">題型</label>
+          <input id="patternInput" type="text" placeholder="例如：部分的部分（兩層分率）" class="w-full min-h-[48px] rounded-xl border border-line px-4 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
+          <button type="button" id="btnSave" class="mt-3 w-full min-h-[48px] rounded-xl bg-secondary text-ink font-medium hover:brightness-105 active:scale-[.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2">存進題庫</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 題庫面板 -->
+<div id="panel-library" class="panel hidden fixed inset-0 z-40 bg-surface overflow-y-auto">
+  <div class="sticky top-0 z-20 bg-surface/95 backdrop-blur border-b border-line">
+    <div class="max-w-4xl mx-auto px-6 h-16 flex items-center justify-between gap-3">
+      <button type="button" data-close class="inline-flex items-center gap-1.5 text-sm text-muted hover:text-primary min-h-[44px] cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 12H5m0 0 5.5-5.5M5 12l5.5 5.5"/></svg>
+        回上一頁
+      </button>
+      <button type="button" id="btnTopLibrary" class="back-to-top hidden min-h-[44px] px-3 rounded-full border border-line bg-card text-xs font-medium text-primary hover:border-primary cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+        <span class="inline-flex items-center gap-1">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 19V5m0 0-5.5 5.5M12 5l5.5 5.5"/></svg>
+          回最上面
+        </span>
+      </button>
+    </div>
+  </div>
+
+  <div class="max-w-4xl mx-auto px-6 py-8">
+    <h2 class="font-display text-3xl font-800 mb-1">題庫</h2>
+    <p class="text-muted mb-6" id="librarySummary">單機模式</p>
+    <div id="categoryList" class="grid sm:grid-cols-2 gap-4"></div>
+    <div id="categoryDetail" class="hidden mt-6"></div>
+  </div>
+</div>
+
+<!-- 複習面板 -->
+<div id="panel-practice" class="panel hidden fixed inset-0 z-40 bg-surface overflow-y-auto">
+  <div class="sticky top-0 z-20 bg-surface/95 backdrop-blur border-b border-line">
+    <div class="max-w-4xl mx-auto px-6 h-16 flex items-center justify-between gap-3">
+      <button type="button" data-close class="inline-flex items-center gap-1.5 text-sm text-muted hover:text-primary min-h-[44px] cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 12H5m0 0 5.5-5.5M5 12l5.5 5.5"/></svg>
+        回上一頁
+      </button>
+      <button type="button" id="btnTopPractice" class="back-to-top hidden min-h-[44px] px-3 rounded-full border border-line bg-card text-xs font-medium text-primary hover:border-primary cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+        <span class="inline-flex items-center gap-1">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 19V5m0 0-5.5 5.5M12 5l5.5 5.5"/></svg>
+          回最上面
+        </span>
+      </button>
+    </div>
+  </div>
+
+  <div class="max-w-4xl mx-auto px-6 py-8">
+    <h2 class="font-display text-3xl font-800 mb-1">考前衝</h2>
+    <p class="text-muted mb-6">挑一個題型，我出幾題像的給你。自己算完先對答案，錯了再看解題過程。</p>
+
+    <div class="grid lg:grid-cols-3 gap-4">
+      <div class="lg:col-span-1">
+        <p class="text-sm text-muted mb-2">題型</p>
+        <div id="practiceTypes" class="space-y-3"></div>
+        <div class="flex items-center gap-3 mt-4">
+          <label for="countSelect" class="text-sm text-muted">出幾題</label>
+          <select id="countSelect" class="min-h-[44px] rounded-xl border border-line px-3 bg-card cursor-pointer">
+            <option value="3">3 題</option>
+            <option value="5" selected>5 題</option>
+            <option value="10">10 題</option>
+          </select>
+        </div>
+        <button type="button" id="btnGenerate" class="mt-4 w-full min-h-[48px] rounded-xl bg-secondary text-ink font-medium hover:brightness-105 active:scale-[.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2">出題</button>
+      </div>
+      <div class="lg:col-span-2">
+        <div id="practiceOut" class="bg-card rounded-[26px] border border-line shadow-soft p-6">
+          <p class="text-sm text-muted" id="practiceHint">從左邊挑一個題型。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl shadow-lift text-sm font-medium"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,298 @@
+"""agent 輸出契約與 API 的 request／response 模型。"""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
+
+from app import config
+
+
+def normalize_math(text: str | None) -> str | None:
+    r"""把數學式裡的分數統一成 \dfrac；帶分數的整數才會和分數分清楚。"""
+    if not text:
+        return text
+    return text.replace("\\frac", "\\dfrac").replace("\\tfrac", "\\dfrac")
+
+
+class Question(BaseModel):
+    """一個引導思考的問題與它的簡答。"""
+
+    ask: str = Field(min_length=1)
+    answer: str = Field(min_length=1)
+
+
+class PatternGuide(BaseModel):
+    """題型卡：同一個題型可重複使用的教法。"""
+
+    recognize: str = Field(min_length=1)
+    moves: list[str] = Field(min_length=3, max_length=4)
+    tool: str = Field(min_length=1)
+    pitfalls: list[str] = Field(min_length=2, max_length=3)
+    check: str = Field(min_length=1)
+
+
+class Thinking(BaseModel):
+    """一道題目的破題句與思考問題。"""
+
+    key_move: str = Field(min_length=1)
+    questions: list[Question] = Field(min_length=3, max_length=4)
+
+
+class Step(BaseModel):
+    """解題流程中的一拍。"""
+
+    no: int = Field(ge=1)
+    say: str = Field(min_length=1)
+    why: str | None = None
+    math: str | None = None
+
+    @field_validator("math")
+    @classmethod
+    def math_uses_dfrac(cls, value: str | None) -> str | None:
+        r"""數學式一律用 \dfrac，讓帶分數的整數與分數分得清楚。"""
+        return normalize_math(value)
+
+
+def _ensure_steps_numbered_from_one(steps: list[Step]) -> None:
+    """要求步驟序號從 1 開始連續遞增，前端才能照順序呈現。"""
+    expected = list(range(1, len(steps) + 1))
+    if [step.no for step in steps] != expected:
+        raise ValueError(f"步驟序號必須是 {expected}，收到 {[s.no for s in steps]}")
+
+
+def _ensure_steps_have_why(steps: list[Step]) -> None:
+    """新的解題流程每一拍都要說「為什麼」，否則教學層就斷了。"""
+    missing = [step.no for step in steps if not step.why]
+    if missing:
+        raise ValueError(f"第 {missing} 拍缺少 why")
+
+
+class Solution(BaseModel):
+    """agent 對一道題目的完整解題結果。"""
+
+    problem_text: str = Field(min_length=1)
+    final_answer: str = Field(min_length=1)
+    category_name: str = Field(min_length=1)
+    pattern_name: str = Field(min_length=1)
+    key_move: str = Field(min_length=1)
+    questions: list[Question] = Field(min_length=3, max_length=4)
+    pattern_guide: PatternGuide | None = None
+    steps: list[Step] = Field(min_length=1)
+
+    @field_validator("final_answer")
+    @classmethod
+    def answer_uses_dfrac(cls, value: str) -> str:
+        r"""答案若含 LaTeX 分數，也統一用 \dfrac。"""
+        return normalize_math(value) or value
+
+    @model_validator(mode="after")
+    def steps_are_complete(self) -> Solution:
+        """要求步驟序號連續、每一拍都有 why。"""
+        _ensure_steps_numbered_from_one(self.steps)
+        _ensure_steps_have_why(self.steps)
+        return self
+
+
+class PracticeSolution(BaseModel):
+    """類題的解題流程，看解題過程時才產生。"""
+
+    steps: list[Step] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def steps_are_complete(self) -> PracticeSolution:
+        """要求步驟序號連續、每一拍都有 why。"""
+        _ensure_steps_numbered_from_one(self.steps)
+        _ensure_steps_have_why(self.steps)
+        return self
+
+
+class PracticeItem(BaseModel):
+    """一道類題。"""
+
+    no: int = Field(ge=1)
+    problem_text: str = Field(min_length=1)
+    tip: str | None = None
+    answer: str = Field(min_length=1)
+
+    @field_validator("answer")
+    @classmethod
+    def answer_uses_dfrac(cls, value: str) -> str:
+        r"""答案若含 LaTeX 分數，也統一用 \dfrac。"""
+        return normalize_math(value) or value
+
+
+class PracticeSet(BaseModel):
+    """一批類題。"""
+
+    items: list[PracticeItem] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def items_are_numbered_from_one(self) -> PracticeSet:
+        """要求類題序號從 1 開始連續遞增。"""
+        expected = list(range(1, len(self.items) + 1))
+        if [item.no for item in self.items] != expected:
+            raise ValueError(f"類題序號必須是 {expected}，收到 {[i.no for i in self.items]}")
+        return self
+
+
+class ProblemResponse(BaseModel):
+    """拍題後回給前端的完整結果。"""
+
+    id: int
+    problem_text: str
+    final_answer: str
+    category_id: int
+    category_name: str
+    pattern_id: int | None = None
+    pattern_name: str
+    key_move: str | None = None
+    questions: list[Question] = Field(default_factory=list)
+    pattern_guide: PatternGuide | None = None
+    steps: list[Step]
+
+    @field_validator("final_answer")
+    @classmethod
+    def answer_uses_dfrac(cls, value: str) -> str:
+        r"""答案若含 LaTeX 分數，也統一用 \dfrac。"""
+        return normalize_math(value) or value
+
+
+class CategorySummary(BaseModel):
+    """大分類列表的一列。"""
+
+    id: int
+    name: str
+    pattern_count: int
+    problem_count: int
+
+
+class PatternSummary(BaseModel):
+    """題型平列表的一列，供考前複習選題。"""
+
+    id: int
+    category_id: int
+    category_name: str
+    name: str
+    problem_count: int
+    has_guide: bool = False
+
+
+class ProblemDetail(BaseModel):
+    """題庫中的一道題目，含解題流程。"""
+
+    id: int
+    problem_text: str
+    answer: str
+    key_move: str | None = None
+    questions: list[Question] = Field(default_factory=list)
+    steps: list[Step]
+
+    @field_validator("answer")
+    @classmethod
+    def answer_uses_dfrac(cls, value: str) -> str:
+        r"""答案若含 LaTeX 分數，也統一用 \dfrac。"""
+        return normalize_math(value) or value
+
+
+class PatternDetail(BaseModel):
+    """一個題型與它底下的題目。"""
+
+    id: int
+    name: str
+    guide: PatternGuide | None = None
+    problems: list[ProblemDetail]
+
+
+class CategoryDetail(BaseModel):
+    """一個大分類與它底下的題型。"""
+
+    id: int
+    name: str
+    patterns: list[PatternDetail]
+
+
+class SetProblemPatternRequest(BaseModel):
+    """改題型的請求：既有題型給 id，或同時給大分類與題型名稱。"""
+
+    pattern_id: int | None = None
+    category_name: str | None = Field(default=None, min_length=1)
+    pattern_name: str | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def exactly_one_target(self) -> SetProblemPatternRequest:
+        """只接受一種指定方式，避免前端同時送兩種造成語意不明。"""
+        if self.pattern_id is not None:
+            if self.category_name is not None or self.pattern_name is not None:
+                raise ValueError("pattern_id 與名稱必須擇一提供")
+            return self
+        if self.category_name is None or self.pattern_name is None:
+            raise ValueError("要提供 pattern_id，或同時提供 category_name 與 pattern_name")
+        return self
+
+
+class RenamePatternRequest(BaseModel):
+    """改題型名稱的請求。"""
+
+    name: str = Field(min_length=1)
+
+
+class MergeCategoriesRequest(BaseModel):
+    """合併兩個大分類的請求。"""
+
+    source_id: int
+    target_id: int
+
+
+class RenameCategoryRequest(BaseModel):
+    """改大分類名稱的請求。"""
+
+    name: str = Field(min_length=1)
+
+
+class MovePatternRequest(BaseModel):
+    """把題型搬到另一個大分類的請求。"""
+
+    category_id: int
+
+
+class PracticeRequest(BaseModel):
+    """生成類題的請求。"""
+
+    pattern_id: int
+    count: int = Field(
+        default=config.DEFAULT_PRACTICE_COUNT,
+        ge=1,
+        le=config.MAX_PRACTICE_COUNT,
+    )
+
+
+class PracticeSetResponse(BaseModel):
+    """生成類題的結果。"""
+
+    id: int
+    pattern_id: int
+    pattern_name: str
+    category_name: str
+    pattern_guide: PatternGuide | None = None
+    items: list[PracticeItem]
+
+
+def parse_thinking(raw: str | None) -> tuple[str | None, list[Question]]:
+    """解析資料庫的 thinking_json；壞掉或舊資料就當成沒有。"""
+    if not raw:
+        return None, []
+    try:
+        thinking = Thinking.model_validate_json(raw)
+    except ValidationError:
+        return None, []
+    return thinking.key_move, thinking.questions
+
+
+def parse_pattern_guide(raw: str | None) -> PatternGuide | None:
+    """解析資料庫的 guide_json；壞掉或舊資料就當成沒有。"""
+    if not raw:
+        return None
+    try:
+        return PatternGuide.model_validate_json(raw)
+    except ValidationError:
+        return None

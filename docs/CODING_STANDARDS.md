@@ -1,0 +1,62 @@
+# 寫法規則
+
+每條規則都標注執行方式：**lint**（`ruff` 自動檢查）、**測試**（`pytest`）、**人工 review**。
+
+`ruff` 的設定放在 `pyproject.toml`，規則代碼寫在括號裡。
+
+## Python
+
+| # | 規則 | 執行方式 |
+|---|---|---|
+| 1 | 所有函式與方法都要有型別註記，包含回傳值。（`ANN`） | lint |
+| 2 | `import` 依標準庫／第三方／本地分組排序。（`I`） | lint |
+| 3 | 不得留下未使用的變數與匯入。（`F401`、`F841`） | lint |
+| 4 | 禁止用 `print` 輸出；一律用 `logging`。（`T201`） | lint |
+| 5 | 禁止 `TODO`、`FIXME`、`XXX` 註解。待辦事項屬於 `PROGRESS.md`。（`TD`） | lint |
+| 6 | 函式不得超過 60 行、分支複雜度不得超過 10。（`PLR0915`、`PLR0912`） | lint |
+| 7 | 不得用裸 `except:`；捕捉例外要指名型別。（`E722`、`BLE001`） | lint |
+| 8 | 模組層級的常數（路徑、模型名稱、上限值）集中在 `app/config.py`，不得散落在各檔案。（`PLR2004`） | lint |
+| 9 | 公開函式要有 docstring，說明「做什麼」，不寫「怎麼做」。（`D`） | lint |
+| 10 | SQL 字串只能出現在 `app/db.py`。其他模組一律呼叫 `db.py` 的函式。 | 人工 review |
+| 11 | 註解只寫程式碼本身看不出來的「為什麼」。註解不解釋程式在做什麼。 | 人工 review |
+| 12 | 遇到 workaround 時，先評估能不能改設計讓註解消失；留下來的長期理由寫成 ADR。 | 人工 review |
+
+## 資料與 agent
+
+| # | 規則 | 執行方式 |
+|---|---|---|
+| 13 | agent 的輸出一定要經過 Pydantic 驗證才能進資料庫。 | 測試 |
+| 14 | 每一次 agent 呼叫都要寫一筆 `agent_call`，成功與失敗都寫。 | 測試 |
+| 15 | agent 失敗時要寫 `app_log`，且錯誤訊息要能讓使用者知道下一步該做什麼。 | 測試 |
+| 16 | 金鑰只能從環境變數讀，不得出現在程式碼、測試、文件中。 | 人工 review |
+| 17 | 測試不得呼叫真的模型；用假的 RPC 輸出字串餵給驗證層。 | 人工 review |
+| 28 | agent 產生的 `math` 分數一律用 `\dfrac`；帶分數寫成 `3\dfrac{15}{28}`。題目文字與 `say` 的帶分數用「3 又 15/28」。prompt 要寫明，Pydantic 的 `normalize_math` 再保險。 | 測試（`test_prompts_require_dfrac_for_fractions`、`test_step_math_uses_dfrac`） |
+
+## API
+
+| # | 規則 | 執行方式 |
+|---|---|---|
+| 18 | 路由的 request 與 response 都要有 Pydantic 模型，不得直接回傳 dict。 | 人工 review |
+| 19 | 每個端點都要有對應的測試，涵蓋成功與主要失敗路徑。 | 測試 |
+| 20 | 錯誤回應要帶 `reason` 欄位，前端才能判斷顯示哪種提示。 | 測試 |
+
+## 前端
+
+| # | 規則 | 執行方式 |
+|---|---|---|
+| 21 | 事件一律用 `addEventListener`，不得用 HTML 的 `onclick` 屬性。 | 人工 review |
+| 22 | 不得把使用者內容直接塞進 `innerHTML`；文字一律用 `textContent`。 | 人工 review |
+| 23 | KaTeX 渲染一律帶 `throwOnError: false`，數學式壞掉不能讓整個區塊消失。 | 人工 review |
+| 24 | 互動元素的最小點擊區 44×44 px，且要有可見的 focus 樣式。 | 人工 review |
+| 25 | 動畫要支援 `prefers-reduced-motion`。 | 人工 review |
+
+## 測試
+
+| # | 規則 | 執行方式 |
+|---|---|---|
+| 26 | 測試名稱要寫成一句話，描述被保護的行為，例如 `test_rejects_solution_without_steps`。 | 人工 review |
+| 27 | 時序、邊界這類約束寫成測試，不寫成註解。 | 人工 review |
+
+## 棘輪
+
+目前沒有既有違規，基準數量為 0。日後若引入新規則而既有程式碼已有違規，要在本節記錄基準數量，並只允許下降。
