@@ -1,0 +1,40 @@
+[project]
+name = "boymath"
+version = "0.1.0"
+description = "給國中生自學數學的網頁應用程式"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+    "python-multipart>=0.0.20",
+    "pydantic>=2.10",
+    "python-dotenv>=1.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "httpx>=0.28",
+    "ruff>=0.9",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+exclude = [".dsh", ".tmp", ".venv", "data", "node_modules", "prototypes", "verify"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "D", "ANN", "PL", "BLE", "T20", "TD", "UP", "B", "SIM"]
+ignore = ["D203", "D213", "D415", "PLR0913"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D", "ANN", "PLR2004"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

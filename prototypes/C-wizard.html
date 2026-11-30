@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BoyMath 原型 C — 分步精靈</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        primary: '#2563EB', 'primary-deep': '#1D4ED8', secondary: '#F59E0B',
+        accent: '#EC4899', ink: '#0F172A', muted: '#475569',
+        surface: '#EFF6FF', card: '#FFFFFF', line: '#E4ECFC',
+      },
+      fontFamily: {
+        display: ['"Baloo 2"', '"Noto Sans TC"', 'system-ui', 'sans-serif'],
+        body: ['"Noto Sans TC"', 'system-ui', 'sans-serif'],
+      },
+      boxShadow: {
+        soft: '0 1px 2px rgba(15,23,42,.04), 0 8px 24px rgba(15,23,42,.06)',
+        lift: '0 4px 12px rgba(37,99,235,.14), 0 18px 44px rgba(15,23,42,.10)',
+      },
+    }
+  }
+}
+</script>
+<style>
+  :root { --spring: cubic-bezier(.34,1.56,.64,1); }
+  body { font-family: '"Noto Sans TC"', system-ui, sans-serif; }
+  .enter { opacity: 0; transform: translateY(16px); }
+  .enter-in { opacity: 1; transform: none; transition: opacity .4s var(--spring), transform .4s var(--spring); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+    .enter { opacity: 1; transform: none; }
+  }
+</style>
+</head>
+<body class="bg-surface text-ink font-body min-h-dvh flex flex-col">
+
+<!-- ===== 首頁 ===== -->
+<div id="home" class="flex-1 flex flex-col">
+  <header class="px-6 pt-8 pb-2 max-w-2xl w-full mx-auto flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <div class="w-10 h-10 rounded-xl bg-primary text-white grid place-items-center font-display font-800">B</div>
+      <h1 class="font-display text-xl font-800">BoyMath</h1>
+    </div>
+    <span class="text-xs text-muted">單機</span>
+  </header>
+
+  <main class="flex-1 w-full max-w-2xl mx-auto px-6 py-8">
+    <h2 class="font-display text-3xl font-800 leading-tight mb-1" id="greeting">今天想解決什麼？</h2>
+    <p class="text-muted mb-8">一次只做一件事，做完再下一件。</p>
+
+    <!-- 繼續上次 -->
+    <button data-route="library" class="w-full text-left rounded-3xl bg-primary text-white p-5 mb-5 shadow-lift hover:-translate-y-0.5 spring transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30">
+      <div class="flex items-center justify-between">
+        <div>
+          <p class="text-xs text-white/70">上次停在這裡</p>
+          <p class="font-display text-xl font-700 mt-1">最大公因數</p>
+          <p class="text-sm text-white/80 mt-0.5">還有一題沒看完</p>
+        </div>
+        <span class="inline-flex items-center gap-1 text-sm font-medium bg-white/15 px-3 py-2 rounded-full">
+          繼續
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>
+        </span>
+      </div>
+      <div class="mt-4 h-1.5 rounded-full bg-white/20 overflow-hidden"><div class="h-full w-2/3 bg-white/90 rounded-full"></div></div>
+    </button>
+
+    <div class="space-y-3">
+      <button data-route="wizard" class="row group w-full text-left bg-card rounded-2xl border border-line px-5 py-4 flex items-center gap-4 hover:border-primary hover:shadow-soft spring transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 min-h-[76px]">
+        <div class="w-11 h-11 rounded-xl bg-primary/10 text-primary grid place-items-center shrink-0 group-hover:scale-105 spring transition-transform duration-200">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6.8 6.2A2.3 2.3 0 0 1 5.2 7.2l-1.1.2A2.25 2.25 0 0 0 2.25 9.6V18A2.25 2.25 0 0 0 4.5 20.25h15A2.25 2.25 0 0 0 21.75 18V9.6a2.25 2.25 0 0 0-1.8-2.2l-1.1-.2a2.3 2.3 0 0 1-1.6-1.1l-.8-1.3a2.2 2.2 0 0 0-1.8-1 48 48 0 0 0-5.2 0 2.2 2.2 0 0 0-1.8 1l-.8 1.3Z"/><circle cx="12" cy="13" r="3.2"/></svg>
+        </div>
+        <div class="flex-1 min-w-0">
+          <p class="font-medium">拍一題新的</p>
+          <p class="text-sm text-muted mt-0.5">拍 → 看解題 → 取名字</p>
+        </div>
+        <svg class="w-5 h-5 text-muted group-hover:text-primary group-hover:translate-x-0.5 spring transition-all duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>
+      </button>
+
+      <button data-route="library" class="row group w-full text-left bg-card rounded-2xl border border-line px-5 py-4 flex items-center gap-4 hover:border-accent hover:shadow-soft spring transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/25 min-h-[76px]">
+        <div class="w-11 h-11 rounded-xl bg-accent/10 text-accent grid place-items-center shrink-0 group-hover:scale-105 spring transition-transform duration-200">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.4"/><path stroke-linecap="round" d="m16 16 4.2 4.2"/></svg>
+        </div>
+        <div class="flex-1 min-w-0">
+          <p class="font-medium">翻題庫</p>
+          <p class="text-sm text-muted mt-0.5">6 種題型、18 題</p>
+        </div>
+        <svg class="w-5 h-5 text-muted group-hover:text-accent group-hover:translate-x-0.5 spring transition-all duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>
+      </button>
+
+      <button data-route="practice" class="row group w-full text-left bg-card rounded-2xl border border-line px-5 py-4 flex items-center gap-4 hover:border-secondary hover:shadow-soft spring transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-secondary/30 min-h-[76px]">
+        <div class="w-11 h-11 rounded-xl bg-secondary/15 text-secondary grid place-items-center shrink-0 group-hover:scale-105 spring transition-transform duration-200">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.9v11.4M12 6.9C10.6 5.9 8.7 5.4 6.2 5.4c-.9 0-1.7.8-1.7 1.7v8.6c0 .9.8 1.7 1.7 1.7 2.5 0 4.4.5 5.8 1.5M12 6.9c1.4-1 3.3-1.5 5.8-1.5.9 0 1.7.8 1.7 1.7v8.6c0 .9-.8 1.7-1.7 1.7-2.5 0-4.4.5-5.8 1.5"/></svg>
+        </div>
+        <div class="flex-1 min-w-0">
+          <p class="font-medium">考前複習</p>
+          <p class="text-sm text-muted mt-0.5">挑題型，出類似的題</p>
+        </div>
+        <svg class="w-5 h-5 text-muted group-hover:text-secondary group-hover:translate-x-0.5 spring transition-all duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>
+      </button>
+    </div>
+
+    <!-- 小結 -->
+    <div class="mt-8 grid grid-cols-3 gap-3">
+      <div class="rounded-2xl bg-card border border-line px-4 py-3">
+        <p class="text-xs text-muted">題庫</p>
+        <p class="font-display text-2xl font-800">18</p>
+      </div>
+      <div class="rounded-2xl bg-card border border-line px-4 py-3">
+        <p class="text-xs text-muted">最熟</p>
+        <p class="font-display text-base font-700 mt-1">勾股定理</p>
+      </div>
+      <div class="rounded-2xl bg-card border border-line px-4 py-3">
+        <p class="text-xs text-muted">該補</p>
+        <p class="font-display text-base font-700 mt-1">一元二次</p>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- ===== 拍題精靈 ===== -->
+<div id="wizard" class="hidden flex-1 flex flex-col">
+
+  <!-- 進度 -->
+  <header class="bg-card border-b border-line">
+    <div class="max-w-2xl mx-auto px-6 py-4">
+      <div class="flex items-center gap-3">
+        <button id="btnQuit" class="w-10 h-10 shrink-0 rounded-xl grid place-items-center text-muted hover:text-primary hover:bg-surface spring transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="離開">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+
+        <ol class="flex-1 flex items-center gap-2" aria-label="進度">
+          <li class="flex-1">
+            <div id="seg1" class="h-1.5 rounded-full bg-primary spring transition-colors duration-300"></div>
+            <p id="lab1" class="text-[11px] mt-1.5 text-primary font-medium">拍題</p>
+          </li>
+          <li class="flex-1">
+            <div id="seg2" class="h-1.5 rounded-full bg-line spring transition-colors duration-300"></div>
+            <p id="lab2" class="text-[11px] mt-1.5 text-muted">解題</p>
+          </li>
+          <li class="flex-1">
+            <div id="seg3" class="h-1.5 rounded-full bg-line spring transition-colors duration-300"></div>
+            <p id="lab3" class="text-[11px] mt-1.5 text-muted">取名</p>
+          </li>
+        </ol>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 w-full max-w-2xl mx-auto px-6 py-8 pb-32">
+
+    <!-- 步驟 1 -->
+    <section data-step="1" class="min-h-[calc(100dvh-16rem)] flex flex-col justify-center">
+      <h2 class="font-display text-2xl font-800 mb-1">把題目放進框裡</h2>
+      <p class="text-muted mb-5">盡量擺正、光線亮一點，字要看清楚。</p>
+
+      <div class="relative aspect-[4/3] rounded-3xl overflow-hidden bg-ink shadow-lift">
+        <video id="cam" playsinline muted class="absolute inset-0 w-full h-full object-cover hidden"></video>
+        <img id="shot" alt="拍下來的題目" class="absolute inset-0 w-full h-full object-contain hidden">
+        <div id="camPlaceholder" class="absolute inset-0 grid place-items-center text-center px-6">
+          <div>
+            <svg class="w-11 h-11 mx-auto text-white/50" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6.8 6.2A2.3 2.3 0 0 1 5.2 7.2l-1.1.2A2.25 2.25 0 0 0 2.25 9.6V18A2.25 2.25 0 0 0 4.5 20.25h15A2.25 2.25 0 0 0 21.75 18V9.6a2.25 2.25 0 0 0-1.8-2.2l-1.1-.2a2.3 2.3 0 0 1-1.6-1.1l-.8-1.3a2.2 2.2 0 0 0-1.8-1 48 48 0 0 0-5.2 0 2.2 2.2 0 0 0-1.8 1l-.8 1.3Z"/><circle cx="12" cy="13" r="3.2"/></svg>
+            <p class="text-white/60 text-sm mt-3" id="camMsg">按下面的鈕開相機</p>
+          </div>
+        </div>
+        <div class="pointer-events-none absolute inset-5 rounded-2xl border-2 border-white/20"></div>
+      </div>
+
+      <div class="mt-5 flex gap-3">
+        <button id="btnCam" class="flex-1 min-h-[52px] rounded-2xl bg-primary text-white font-medium spring transition-all duration-200 hover:bg-primary-deep active:scale-[.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">開啟相機</button>
+        <button id="btnShot" disabled class="flex-1 min-h-[52px] rounded-2xl bg-ink text-white font-medium spring transition-all duration-200 hover:opacity-90 active:scale-[.98] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">拍照</button>
+      </div>
+    </section>
+
+    <!-- 步驟 2 -->
+    <section data-step="2" class="hidden min-h-[calc(100dvh-16rem)] flex flex-col justify-center">
+      <h2 class="font-display text-2xl font-800 mb-1">一起看這題</h2>
+      <p class="text-muted mb-5" id="stepHint">一次一拍，看懂了再往下。</p>
+
+      <div class="rounded-2xl bg-card border border-line px-4 py-3 mb-5">
+        <p class="text-xs text-muted mb-1">題目</p>
+        <p class="font-medium" id="problemText">求 36 與 48 的最大公因數</p>
+      </div>
+
+      <div id="loading" class="hidden rounded-2xl bg-card border border-line py-14 text-center">
+        <div class="inline-flex gap-1.5" aria-hidden="true">
+          <span class="w-2.5 h-2.5 rounded-full bg-primary animate-bounce" style="animation-delay:0ms"></span>
+          <span class="w-2.5 h-2.5 rounded-full bg-primary animate-bounce" style="animation-delay:120ms"></span>
+          <span class="w-2.5 h-2.5 rounded-full bg-primary animate-bounce" style="animation-delay:240ms"></span>
+        </div>
+        <p class="text-sm text-muted mt-3">正在讀題…</p>
+      </div>
+
+      <ol id="stepList" class="space-y-3"></ol>
+
+      <div id="answerBox" class="hidden mt-5 rounded-2xl bg-primary text-white px-5 py-4 flex items-center justify-between">
+        <div>
+          <p class="text-xs text-white/70">答案</p>
+          <p class="font-display text-2xl font-800">12</p>
+        </div>
+        <svg class="w-9 h-9 text-white/80" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.8 9 17.3l10.5-10.6"/></svg>
+      </div>
+
+      <p class="mt-8 text-xs text-muted text-center">看不懂？按「重播」再演一次</p>
+    </section>
+
+    <!-- 步驟 3 -->
+    <section data-step="3" class="hidden min-h-[calc(100dvh-16rem)] flex flex-col justify-center">
+      <h2 class="font-display text-2xl font-800 mb-1">這題叫什麼？</h2>
+      <p class="text-muted mb-5">我猜是「最大公因數」。不對的話，改成你記得住的名字。</p>
+
+      <div class="rounded-2xl bg-card border border-line p-5">
+        <label for="typeInput" class="block text-sm font-medium mb-2">題型名稱</label>
+        <input id="typeInput" type="text" value="最大公因數" class="w-full min-h-[52px] rounded-xl border border-line px-4 text-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary spring transition-all duration-200">
+
+        <p class="text-xs text-muted mt-4 mb-2">或者選一個既有的</p>
+        <div class="flex gap-2 flex-wrap">
+          <button class="chip px-3 py-2 rounded-full border border-line text-sm hover:border-primary hover:text-primary spring transition-all duration-200 cursor-pointer">因數與倍數</button>
+          <button class="chip px-3 py-2 rounded-full border border-line text-sm hover:border-primary hover:text-primary spring transition-all duration-200 cursor-pointer">質因數分解</button>
+          <button class="chip px-3 py-2 rounded-full border border-line text-sm hover:border-primary hover:text-primary spring transition-all duration-200 cursor-pointer">最大公因數</button>
+        </div>
+      </div>
+
+      <div class="rounded-2xl bg-surface border border-line p-4 mt-4">
+        <p class="text-xs font-medium text-muted mb-1.5">存進去以後</p>
+        <p class="text-sm text-muted">這題會出現在「最大公因數」底下。考前複習時，我可以照這個題型再出幾題。</p>
+      </div>
+    </section>
+
+    <!-- 完成 -->
+    <section data-step="4" class="hidden min-h-[calc(100dvh-16rem)] flex flex-col items-center justify-center text-center">
+      <div class="w-16 h-16 mx-auto rounded-full bg-primary text-white grid place-items-center shadow-lift">
+        <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.8 9 17.3l10.5-10.6"/></svg>
+      </div>
+      <h2 class="font-display text-2xl font-800 mt-5">收好了</h2>
+      <p class="text-muted mt-2">這題已經存進「最大公因數」。</p>
+      <div class="mt-6 flex flex-col gap-3 max-w-xs mx-auto">
+        <button id="btnAgain" class="min-h-[52px] rounded-2xl bg-primary text-white font-medium spring transition-all duration-200 hover:bg-primary-deep active:scale-[.98] cursor-pointer">再拍一題</button>
+        <button id="btnHome" class="min-h-[52px] rounded-2xl border border-line text-muted font-medium spring transition-all duration-200 hover:border-primary hover:text-primary cursor-pointer">回首頁</button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 底部動作列 -->
+  <div class="fixed bottom-0 inset-x-0 bg-card/90 backdrop-blur border-t border-line">
+    <div class="max-w-2xl mx-auto px-6 py-3 flex gap-3">
+      <button id="btnBack" class="hidden min-h-[52px] px-5 rounded-2xl border border-line text-muted font-medium spring transition-all duration-200 hover:border-primary hover:text-primary cursor-pointer">上一步</button>
+      <button id="btnNextStep" class="flex-1 min-h-[52px] rounded-2xl bg-primary text-white font-medium spring transition-all duration-200 hover:bg-primary-deep active:scale-[.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">下一步</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 題庫 ===== -->
+<div id="library" class="hidden flex-1 flex flex-col">
+  <header class="bg-card border-b border-line">
+    <div class="max-w-2xl mx-auto px-6 py-4 flex items-center gap-3">
+      <button data-back class="w-10 h-10 rounded-xl grid place-items-center text-muted hover:text-primary hover:bg-surface spring transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="回上一頁">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 12H5m0 0 5.5-5.5M5 12l5.5 5.5"/></svg>
+      </button>
+      <h2 class="font-display text-lg font-700">題庫</h2>
+    </div>
+  </header>
+  <main class="flex-1 w-full max-w-2xl mx-auto px-6 py-6">
+    <p class="text-sm text-muted mb-4">6 種題型、18 題</p>
+    <div class="space-y-3">
+      <article class="bg-card rounded-2xl border border-line p-5 hover:border-primary hover:shadow-soft spring transition-all duration-200 cursor-pointer">
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="font-display text-lg font-700">最大公因數</h3>
+          <span class="text-xs px-2 py-1 rounded-full bg-surface text-primary">3 題</span>
+        </div>
+        <p class="text-sm text-muted">先質因數分解，再取共同質因數的最小次方。</p>
+        <div class="mt-3 h-1.5 rounded-full bg-surface overflow-hidden"><div class="h-full w-2/3 bg-primary rounded-full"></div></div>
+      </article>
+      <article class="bg-card rounded-2xl border border-line p-5 hover:border-primary hover:shadow-soft spring transition-all duration-200 cursor-pointer">
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="font-display text-lg font-700">一元二次方程式</h3>
+          <span class="text-xs px-2 py-1 rounded-full bg-surface text-primary">5 題</span>
+        </div>
+        <p class="text-sm text-muted">整理成標準式，再判斷用因式分解或公式解。</p>
+        <div class="mt-3 h-1.5 rounded-full bg-surface overflow-hidden"><div class="h-full w-2/5 bg-secondary rounded-full"></div></div>
+      </article>
+      <article class="bg-card rounded-2xl border border-line p-5 hover:border-primary hover:shadow-soft spring transition-all duration-200 cursor-pointer">
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="font-display text-lg font-700">勾股定理</h3>
+          <span class="text-xs px-2 py-1 rounded-full bg-surface text-primary">2 題</span>
+        </div>
+        <p class="text-sm text-muted">先確認哪一條是斜邊，再代 a² + b² = c²。</p>
+        <div class="mt-3 h-1.5 rounded-full bg-surface overflow-hidden"><div class="h-full w-4/5 bg-accent rounded-full"></div></div>
+      </article>
+    </div>
+  </main>
+</div>
+
+<!-- ===== 複習 ===== -->
+<div id="practice" class="hidden flex-1 flex flex-col">
+  <header class="bg-card border-b border-line">
+    <div class="max-w-2xl mx-auto px-6 py-4 flex items-center gap-3">
+      <button data-back class="w-10 h-10 rounded-xl grid place-items-center text-muted hover:text-primary hover:bg-surface spring transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="回上一頁">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 12H5m0 0 5.5-5.5M5 12l5.5 5.5"/></svg>
+      </button>
+      <h2 class="font-display text-lg font-700">考前複習</h2>
+    </div>
+  </header>
+  <main class="flex-1 w-full max-w-2xl mx-auto px-6 py-6">
+    <p class="text-sm text-muted mb-4">挑一個題型</p>
+    <div class="flex gap-2 flex-wrap mb-6">
+      <button class="type-btn px-4 py-2.5 min-h-[44px] rounded-full bg-primary text-white text-sm font-medium spring transition-all duration-200 cursor-pointer">最大公因數</button>
+      <button class="type-btn px-4 py-2.5 min-h-[44px] rounded-full bg-card border border-line text-sm spring transition-all duration-200 hover:border-primary cursor-pointer">一元二次方程式</button>
+      <button class="type-btn px-4 py-2.5 min-h-[44px] rounded-full bg-card border border-line text-sm spring transition-all duration-200 hover:border-primary cursor-pointer">勾股定理</button>
+    </div>
+
+    <div class="bg-card rounded-3xl border border-line shadow-soft p-6">
+      <div class="flex items-center justify-between mb-4">
+        <span class="text-xs px-2.5 py-1 rounded-full bg-surface text-primary font-medium">第 1 題 / 共 5 題</span>
+        <button class="text-sm text-primary hover:underline cursor-pointer">換一題</button>
+      </div>
+      <p class="font-display text-xl font-700 leading-snug mb-5">求 24 與 36 的最大公因數</p>
+      <div class="rounded-2xl bg-surface p-4">
+        <p class="text-xs font-medium text-muted mb-2">解題技巧</p>
+        <ul class="space-y-1.5 text-sm">
+          <li class="flex gap-2"><span class="text-primary font-medium">1.</span>先把兩數分解成質因數。</li>
+          <li class="flex gap-2"><span class="text-primary font-medium">2.</span>找出兩邊都有的質因數。</li>
+          <li class="flex gap-2"><span class="text-primary font-medium">3.</span>共同質因數取次方最小的，乘起來。</li>
+        </ul>
+      </div>
+      <div class="mt-5 flex gap-3">
+        <button class="flex-1 min-h-[52px] rounded-2xl bg-primary text-white font-medium spring transition-all duration-200 hover:bg-primary-deep active:scale-[.98] cursor-pointer">看解答</button>
+        <button class="min-h-[52px] px-5 rounded-2xl border border-line text-muted font-medium spring transition-all duration-200 hover:border-primary hover:text-primary cursor-pointer">算完了</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+
+/* 路由 */
+const hour = new Date().getHours();
+$('#greeting').textContent =
+  hour < 6 ? '這個時間還沒睡？' :
+  hour < 12 ? '早安，今天想解決什麼？' :
+  hour < 18 ? '今天想解決什麼？' : '晚上好，今天想解決什麼？';
+
+function show(id) {
+  ['home', 'wizard', 'library', 'practice'].forEach((v) => {
+    const el = document.getElementById(v);
+    if (el) el.classList.toggle('hidden', v !== id);
+  });
+  window.scrollTo({ top: 0 });
+}
+$$('[data-route]').forEach((b) => b.addEventListener('click', () => {
+  show(b.dataset.route);
+  if (b.dataset.route === 'wizard') goStep(1);
+}));
+$$('[data-back]').forEach((b) => b.addEventListener('click', () => show('home')));
+$('#btnQuit').addEventListener('click', () => show('home'));
+$('#btnHome').addEventListener('click', () => show('home'));
+$('#btnAgain').addEventListener('click', () => { resetWizard(); goStep(1); });
+
+/* 精靈步驟 */
+let step = 1;
+const steps = [
+  { say: '最大公因數是兩數共有的因數中最大的。先把兩數分解成質因數。', math: '36 = 2^2 \\times 3^2' },
+  { say: '48 也分解成質因數。', math: '48 = 2^4 \\times 3' },
+  { say: '取共同質因數中次方最小的，乘起來就是最大公因數。', math: '2^2 \\times 3 = 12' },
+];
+let revealed = 0;
+
+function goStep(n) {
+  step = n;
+  $$('[data-step]').forEach((s) => s.classList.toggle('hidden', Number(s.dataset.step) !== n));
+
+  [1, 2, 3].forEach((i) => {
+    const seg = document.getElementById('seg' + i);
+    const lab = document.getElementById('lab' + i);
+    const done = n > i;
+    const cur = n === i;
+    seg.className = 'h-1.5 rounded-full spring transition-colors duration-300 ' +
+      (done || cur ? 'bg-primary' : 'bg-line');
+    lab.className = 'text-[11px] mt-1.5 ' + (done || cur ? 'text-primary font-medium' : 'text-muted');
+  });
+
+  $('#btnBack').classList.toggle('hidden', n === 1 || n === 4);
+  const next = $('#btnNextStep');
+  next.classList.toggle('hidden', n === 4);
+
+  if (n === 1) next.textContent = '下一步';
+  if (n === 2) next.textContent = revealed >= steps.length ? '下一步' : '下一拍';
+  if (n === 3) next.textContent = '存進題庫';
+
+  next.disabled = (n === 1 && !$('#shot').src) || (n === 2 && revealed === 0);
+
+  if (n === 2 && revealed === 0) startSolving();
+}
+
+$('#btnNextStep').addEventListener('click', () => {
+  if (step === 2 && revealed < steps.length) { revealed++; renderSteps(); goStep(2); return; }
+  if (step === 3) { goStep(4); return; }
+  goStep(step + 1);
+});
+$('#btnBack').addEventListener('click', () => goStep(Math.max(1, step - 1)));
+
+/* 解題呈現 */
+function renderSteps() {
+  const list = $('#stepList');
+  list.innerHTML = '';
+
+  steps.slice(0, revealed).forEach((s, i) => {
+    const li = document.createElement('li');
+    li.className = 'flex gap-3';
+    li.innerHTML = `
+      <div class="shrink-0 w-8 h-8 rounded-full grid place-items-center text-sm font-display font-700 bg-primary text-white border-2 border-primary">${i + 1}</div>
+      <div class="enter flex-1 min-w-0 bg-card rounded-2xl border border-primary/25 shadow-soft px-4 py-3">
+        <p class="text-sm leading-relaxed">${s.say}</p>
+        <div class="mt-2 text-center text-[15px] m-${i}"></div>
+      </div>`;
+    list.appendChild(li);
+    katex.render(s.math, li.querySelector('.m-' + i), { throwOnError: false });
+    const card = li.querySelector('.enter');
+    requestAnimationFrame(() => requestAnimationFrame(() => card.classList.add('enter-in')));
+  });
+
+  if (revealed < steps.length) {
+    const li = document.createElement('li');
+    li.className = 'flex items-center gap-3 text-sm text-muted';
+    li.innerHTML = `
+      <span class="shrink-0 w-8 h-8 rounded-full grid place-items-center border-2 border-dashed border-line">${revealed + 1}</span>
+      <span>還有 ${steps.length - revealed} 拍</span>`;
+    list.appendChild(li);
+  }
+
+  $('#answerBox').classList.toggle('hidden', revealed < steps.length);
+  $('#btnNextStep').disabled = false;
+  if (step === 2) $('#btnNextStep').textContent = revealed >= steps.length ? '下一步' : '下一拍';
+}
+
+function startSolving() {
+  $('#loading').classList.remove('hidden');
+  $('#stepList').innerHTML = '';
+  $('#answerBox').classList.add('hidden');
+  $('#btnNextStep').disabled = true;
+  setTimeout(() => {
+    $('#loading').classList.add('hidden');
+    revealed = 1;
+    renderSteps();
+  }, 1300);
+}
+
+function resetWizard() {
+  revealed = 0;
+  $('#stepList').innerHTML = '';
+  $('#answerBox').classList.add('hidden');
+  $('#loading').classList.add('hidden');
+}
+
+/* 相機 */
+let stream = null;
+$('#btnCam').addEventListener('click', async () => {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    const v = $('#cam');
+    v.srcObject = stream;
+    v.classList.remove('hidden');
+    $('#camPlaceholder').classList.add('hidden');
+    await v.play();
+    $('#btnShot').disabled = false;
+    $('#btnCam').textContent = '關閉相機';
+  } catch (e) {
+    $('#camMsg').textContent = '這台瀏覽器不給用相機（用 file:// 開會這樣）。';
+  }
+});
+
+$('#btnShot').addEventListener('click', () => {
+  const v = $('#cam');
+  const c = document.createElement('canvas');
+  c.width = v.videoWidth || 640;
+  c.height = v.videoHeight || 480;
+  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  const img = $('#shot');
+  img.src = c.toDataURL('image/png');
+  img.classList.remove('hidden');
+  $('#camPlaceholder').classList.add('hidden');
+  if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+  $('#btnCam').textContent = '開啟相機';
+  $('#btnShot').disabled = true;
+  $('#btnNextStep').disabled = false;
+});
+
+/* chip */
+$$('.chip').forEach((c) => c.addEventListener('click', () => {
+  $('#typeInput').value = c.textContent.trim();
+  $$('.chip').forEach((x) => x.classList.remove('bg-primary', 'text-white', 'border-primary'));
+  c.classList.add('bg-primary', 'text-white', 'border-primary');
+}));
+
+/* 複習題型 */
+$$('.type-btn').forEach((b) => b.addEventListener('click', () => {
+  $$('.type-btn').forEach((x) => {
+    x.classList.remove('bg-primary', 'text-white');
+    x.classList.add('bg-card', 'border', 'border-line');
+  });
+  b.classList.add('bg-primary', 'text-white');
+  b.classList.remove('bg-card', 'border', 'border-line');
+}));
+</script>
+</body>
+</html>
