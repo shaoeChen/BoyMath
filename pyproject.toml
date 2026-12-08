@@ -1,8 +1,18 @@
 [project]
 name = "boymath"
 version = "0.1.0"
-description = "給國中生自學數學的網頁應用程式"
+description = "A self-hosted math tutor web app for middle school students"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.13"
+keywords = ["math", "education", "tutoring", "fastapi", "llm", "self-hosted"]
+classifiers = [
+    "Programming Language :: Python :: 3.13",
+    "Framework :: FastAPI",
+    "Topic :: Education",
+    "Operating System :: OS Independent",
+]
 dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.34",
@@ -11,12 +21,17 @@ dependencies = [
     "python-dotenv>=1.2",
 ]
 
+[project.urls]
+Homepage = "https://github.com/OWNER/boymath"
+Issues = "https://github.com/OWNER/boymath/issues"
+
 [dependency-groups]
 dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.25",
     "httpx>=0.28",
     "ruff>=0.9",
+    "playwright>=1.65.2",
 ]
 
 [tool.ruff]

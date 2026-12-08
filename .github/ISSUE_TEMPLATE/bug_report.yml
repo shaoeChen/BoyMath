@@ -1,0 +1,67 @@
+name: Bug report
+description: Report something that is broken or not behaving as expected.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please search existing issues first.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Describe the actual behavior and include the exact error message if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: steps-to-reproduce
+    attributes:
+      label: Steps to reproduce
+      description: List the smallest steps that trigger the problem.
+      placeholder: |
+        1. Start the app with ...
+        2. Open ...
+        3. Click ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected-behavior
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen instead?
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: "OS, Python, uv, Pi version (`pi --version`), model endpoint, and browser/device."
+      placeholder: |
+        OS: Windows 11
+        Python: 3.13.x
+        uv: 0.x.x
+        Pi: 0.84.4
+        Model endpoint: global / cn / coding-global / coding-cn
+        Browser/device: Chrome on desktop / Safari on iPad
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines from `data/logs/` or the output of `/api/health`. Remove secrets first.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: true
+        - label: I removed API keys and personal information from this report.
+          required: true
+    validations:
+      required: true
