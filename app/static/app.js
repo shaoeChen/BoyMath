@@ -12,6 +12,13 @@ const REASONS = {
   pi_not_found: '找不到 Pi，請先安裝再試',
   image_too_large: '照片太大，換一張或裁掉多餘的部分',
   empty_image: '沒有收到照片，再拍一次',
+  invalid_scope: '分享的範圍不對，重新整理再試一次',
+  invalid_bundle: '這個檔案不是分享包，或內容壞掉了',
+  unsupported_bundle_version: '這個分享包來自更新的版本，先更新程式再匯入',
+  bundle_too_large: '檔案太大，分享包上限 8 MB',
+  tts_unavailable: '語音服務目前沒開，先啟動再試',
+  tts_error: '語音生成失敗，等一下再試',
+  speech_text_too_long: '這段話太長了，拆短一點再念',
 };
 
 const state = {
@@ -28,6 +35,21 @@ const state = {
   questionRevealed: 0,
   started: false,
   submitting: false,
+  practiceCategories: [],
+  practicePatterns: [],
+  practiceTopic: null,
+  practiceQuery: '',
+  practiceSort: 'recent',
+  practiceStage: 'pick',
+  practiceBusy: false,
+  practiceLogOpen: false,
+  practiceLogSets: null,
+  practiceLogBusy: false,
+  namingCategories: [],
+  namingPatterns: [],
+  namingCategoryId: null,
+  namingPatternId: null,
+  namingSaved: false,
 };
 
 const qs = (selector) => document.querySelector(selector);
@@ -37,6 +59,33 @@ function el(tag, className, text) {
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+// 題目文字是「中文字混算式」，整段交給 KaTeX 會讓中文變成未定義字元，
+// 所以只把 ^ 後面的指數排成上標，其餘文字原樣留著。
+function appendRichText(node, text) {
+  const source = text === null || text === undefined ? '' : String(text);
+  const exponent = /\^(\{[^{}]*\}|\([^()]*\)|[+\-−]?\d+|[a-zA-Z])/g;
+  let last = 0;
+  for (const match of source.matchAll(exponent)) {
+    if (match.index > last) {
+      node.appendChild(document.createTextNode(source.slice(last, match.index)));
+    }
+    const [, group] = match;
+    const sup = document.createElement('sup');
+    sup.textContent = /^[({]/.test(group) ? group.slice(1, -1) : group;
+    node.appendChild(sup);
+    last = match.index + match[0].length;
+  }
+  if (last < source.length) {
+    node.appendChild(document.createTextNode(source.slice(last)));
+  }
+  return node;
+}
+
+function renderRichText(node, text) {
+  node.replaceChildren();
+  return appendRichText(node, text);
 }
 
 async function api(path, options = {}) {
@@ -65,6 +114,173 @@ function toast(message, kind = 'error') {
     (kind === 'error' ? 'bg-red-600 text-white' : 'bg-ink text-white');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => box.classList.add('hidden'), 4000);
+}
+
+/* ---------- 朗讀（TTS） ---------- */
+
+const speech = {
+  available: null, // null = 還沒查到；先樂觀畫按鈕，查到 false 再收回
+  audio: null, // 目前播放中的 <audio>
+  token: 0, // 每次開始新朗讀都加一；舊的異步流程看到就退出
+  waiters: [], // 正在等「停」的 resolve 函式；speechStop 全部叫醒
+};
+
+async function ensureSpeech() {
+  if (speech.available !== null) return;
+  try {
+    const result = await api('/api/speech/available');
+    speech.available = result.available;
+  } catch {
+    speech.available = false;
+  }
+  if (!speech.available) hideSpeechButtons();
+}
+
+function speechOn() {
+  return speech.available !== false;
+}
+
+function hideSpeechButtons() {
+  document.querySelectorAll('.speak-btn').forEach((btn) => btn.remove());
+}
+
+function makeSpeakButton(label) {
+  const btn = el(
+    'button',
+    'speak-btn shrink-0 text-xs px-2.5 py-1 rounded-full border border-primary/40 text-primary hover:bg-primary/10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+    label,
+  );
+  btn.type = 'button';
+  btn.dataset.speaking = '0';
+  btn.dataset.label = label;
+  return btn;
+}
+
+function setSpeaking(btn, speaking) {
+  if (!btn || !btn.isConnected) return;
+  btn.dataset.speaking = speaking ? '1' : '0';
+  btn.textContent = speaking ? '停' : btn.dataset.label;
+}
+
+function resetSpeechButtons() {
+  document
+    .querySelectorAll('.speak-btn[data-speaking="1"]')
+    .forEach((btn) => setSpeaking(btn, false));
+}
+
+// 開始新朗讀前：讓舊的播放與佇列失效。
+function invalidateSpeech() {
+  speech.token += 1;
+  if (speech.audio) speech.audio.pause();
+  const waiters = speech.waiters;
+  speech.waiters = [];
+  waiters.forEach((resolve) => resolve());
+}
+
+function speechStop() {
+  invalidateSpeech();
+  resetSpeechButtons();
+}
+
+async function speakFetch(text) {
+  const response = await fetch('/api/speech', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text }),
+  });
+  if (!response.ok) {
+    let reason = `http_${response.status}`;
+    try {
+      const body = await response.json();
+      const detail = body.detail;
+      reason = typeof detail === 'string' ? detail : detail && detail.reason;
+    } catch {
+      /* 回應不是 JSON，就用狀態碼 */
+    }
+    throw new Error(REASONS[reason] || `發生錯誤（${reason}）`);
+  }
+  return response.blob();
+}
+
+function playBlob(blob) {
+  const audio = new Audio(URL.createObjectURL(blob));
+  speech.audio = audio;
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      audio.removeEventListener('ended', finish);
+      audio.removeEventListener('error', finish);
+      const index = speech.waiters.indexOf(finish);
+      if (index >= 0) speech.waiters.splice(index, 1);
+      if (audio.src.startsWith('blob:')) URL.revokeObjectURL(audio.src);
+      if (speech.audio === audio) speech.audio = null;
+      resolve();
+    };
+    audio.addEventListener('ended', finish);
+    audio.addEventListener('error', finish);
+    speech.waiters.push(finish);
+    audio.play().catch(finish);
+  });
+}
+
+// 念一拍：播放中的按鈕變「停」，再按一次就停。
+async function speakStep(step, btn) {
+  if (btn.dataset.speaking === '1') {
+    speechStop();
+    return;
+  }
+  if (!step.say) return;
+  const token = ++speech.token;
+  if (speech.audio) speech.audio.pause();
+  const waiters = speech.waiters;
+  speech.waiters = [];
+  waiters.forEach((resolve) => resolve());
+  setSpeaking(btn, true);
+  let blob;
+  try {
+    blob = await speakFetch(step.say);
+  } catch (error) {
+    if (token === speech.token) {
+      toast(error.message);
+      setSpeaking(btn, false);
+    }
+    return;
+  }
+  if (token !== speech.token) return;
+  await playBlob(blob);
+  if (token === speech.token) setSpeaking(btn, false);
+}
+
+// 「全部念」：依序念每拍，播第 N 拍時先抓第 N+1 拍；「停」打斷整隊。
+async function speakAll(steps, btn) {
+  if (btn && btn.dataset.speaking === '1') {
+    speechStop();
+    return;
+  }
+  const playable = steps.filter((step) => step.say);
+  if (!playable.length) return;
+  const token = ++speech.token;
+  if (speech.audio) speech.audio.pause();
+  const waiters = speech.waiters;
+  speech.waiters = [];
+  waiters.forEach((resolve) => resolve());
+  if (btn) setSpeaking(btn, true);
+  const grab = (text) =>
+    speakFetch(text).catch((error) => {
+      if (token === speech.token) toast(error.message);
+      return null;
+    });
+  let pending = grab(playable[0].say);
+  for (let i = 0; i < playable.length; i += 1) {
+    if (token !== speech.token) return;
+    const blob = await pending;
+    if (i + 1 < playable.length) pending = grab(playable[i + 1].say);
+    if (!blob) continue;
+    await playBlob(blob);
+  }
+  if (token === speech.token && btn) setSpeaking(btn, false);
 }
 
 /* ---------- 回最上面 ---------- */
@@ -151,16 +367,6 @@ async function loadStats() {
   qs('#home-library-summary').textContent = state.categories.length
     ? `已經存了 ${state.categories.length} 個大分類、${patternTotal} 種題型、${problemTotal} 題。`
     : '還沒有任何題目，先拍一題進來。';
-}
-
-async function loadPatterns() {
-  try {
-    state.patterns = await api('/api/patterns');
-  } catch (error) {
-    toast(error.message);
-    return;
-  }
-  if (!state.problem) renderPatternChips(state.patterns, null);
 }
 
 /* ---------- 相機 ---------- */
@@ -277,8 +483,10 @@ async function prepareImage(blob) {
 
 function prepareUpload() {
   if (state.problem) return;
-  renderPatternChips(state.patterns, null);
-  loadPatterns();
+  qs('#naming').classList.add('opacity-50', 'pointer-events-none');
+  qs('#namingHint').textContent = '看完解題再取名字。';
+  resetNaming();
+  loadNamingOptions();
 }
 
 function resetSolution() {
@@ -301,13 +509,13 @@ function resetSolution() {
   qs('#questionTotal').textContent = '0';
   qs('#keyMove').classList.add('hidden');
   qs('#keyMoveText').textContent = '';
+  speechStop();
   qs('#stepGate').classList.add('hidden');
+  qs('#stepSpeakRow').classList.add('hidden');
   qs('#stepList').classList.add('hidden');
   qs('#stepList').replaceChildren();
   qs('#stepActions').classList.add('hidden');
-  qs('#patternChips').replaceChildren();
-  qs('#categoryInput').value = '';
-  qs('#patternInput').value = '';
+  resetNaming();
   qs('#naming').classList.add('opacity-50', 'pointer-events-none');
   qs('#namingHint').textContent = '看完解題再取名字。';
   resetSaveButton();
@@ -351,7 +559,7 @@ async function submitImage(blob) {
     state.guide = problem.pattern_guide || null;
     state.questions = problem.questions || [];
     state.questionRevealed = 0;
-    qs('#problemText').textContent = problem.problem_text;
+    renderRichText(qs('#problemText'), problem.problem_text);
     renderMath(problem.final_answer, qs('#answerText'));
     qs('#loading').classList.add('hidden');
     qs('#solution').classList.remove('hidden');
@@ -365,10 +573,7 @@ async function submitImage(blob) {
     renderQuestions(problem);
     showGate();
     await loadStats();
-    await loadPatterns();
-    renderPatternChips(state.patterns, problem.pattern_id);
-    qs('#categoryInput').value = problem.category_name;
-    qs('#patternInput').value = problem.pattern_name;
+    await loadNamingOptions(problem.category_id, problem.pattern_name, problem.pattern_id);
   } catch (error) {
     qs('#loading').classList.add('hidden');
     qs('#idle').classList.remove('hidden');
@@ -380,12 +585,18 @@ async function submitImage(blob) {
   }
 }
 
+// TeX 的 ^ 只吃下一個 token，y^17 會排成 y¹7；多位數先補成大括號再交給 KaTeX。
+function braceExponents(text) {
+  return text.replace(/\^([+-]?\d{2,})/g, '^{$1}');
+}
+
 function renderMath(text, node) {
+  const source = text === null || text === undefined ? '' : String(text);
   node.replaceChildren();
-  if (text.includes('\\')) {
-    katex.render(text, node, { throwOnError: false, displayMode: false });
+  if (source.includes('\\')) {
+    katex.render(braceExponents(source), node, { throwOnError: false, displayMode: false });
   } else {
-    node.textContent = text;
+    appendRichText(node, source);
   }
 }
 
@@ -611,8 +822,9 @@ function renderQuestions(problem) {
       String(index + 1),
     );
     const body = el('div', 'flex-1 min-w-0');
-    body.appendChild(el('p', 'text-sm font-medium leading-relaxed', question.ask));
-    const answer = el('p', 'hidden text-sm text-muted leading-relaxed mt-2', question.answer);
+    body.appendChild(renderRichText(el('p', 'text-sm font-medium leading-relaxed'), question.ask));
+    const answer = el('p', 'hidden text-sm text-muted leading-relaxed mt-2');
+    renderRichText(answer, question.answer);
     const button = el(
       'button',
       'mt-2 min-h-[44px] px-3 rounded-lg border border-line text-xs font-medium text-primary hover:border-primary cursor-pointer',
@@ -639,7 +851,7 @@ function renderQuestions(problem) {
 
 function showKeyMove(text) {
   if (!text) return;
-  qs('#keyMoveText').textContent = text;
+  renderRichText(qs('#keyMoveText'), text);
   qs('#keyMove').classList.remove('hidden');
 }
 
@@ -659,6 +871,7 @@ function updateGateHint() {
 
 function showGate() {
   qs('#stepGate').classList.remove('hidden');
+  qs('#stepSpeakRow').classList.add('hidden');
   qs('#stepList').classList.add('hidden');
   qs('#stepActions').classList.add('hidden');
   updateGateHint();
@@ -670,22 +883,42 @@ function startSteps() {
     state.revealed = 1;
   }
   qs('#stepGate').classList.add('hidden');
+  // TTS 沒開時「全部念」按鈕已被移出 DOM，空列不用顯示。
+  const speakAllButton = qs('#btnSpeakAll');
+  if (speakAllButton && speakAllButton.isConnected) {
+    qs('#stepSpeakRow').classList.remove('hidden');
+  }
   qs('#stepList').classList.remove('hidden');
   qs('#stepActions').classList.remove('hidden');
   if (state.problem && state.problem.key_move) showKeyMove(state.problem.key_move);
   renderSteps();
 }
 
+function stepSayRow(text) {
+  // 觀念說明與「聽」鈕並排；TTS 沒開就不畫按鈕。
+  const head = el('div', 'flex items-start justify-between gap-2');
+  head.appendChild(renderRichText(el('p', 'text-sm leading-relaxed'), text));
+  return head;
+}
+
+function attachSpeakButton(head, step) {
+  if (!speechOn()) return;
+  const btn = makeSpeakButton('聽');
+  btn.addEventListener('click', () => speakStep(step, btn));
+  head.appendChild(btn);
+}
+
 function renderStepList(list, steps) {
   list.replaceChildren();
   steps.forEach((step) => {
     const row = el('li', 'bg-surface rounded-xl px-4 py-3');
-    row.appendChild(el('p', 'text-sm leading-relaxed', `${step.no}. ${step.say}`));
+    const head = stepSayRow(`${step.no}. ${step.say}`);
+    attachSpeakButton(head, step);
+    row.appendChild(head);
     if (step.why) {
       row.appendChild(
-        el(
-          'p',
-          'text-xs text-muted leading-relaxed mt-1.5 border-l-2 border-primary/25 pl-2',
+        renderRichText(
+          el('p', 'text-xs text-muted leading-relaxed mt-1.5 border-l-2 border-primary/25 pl-2'),
           `為什麼：${step.why}`,
         ),
       );
@@ -714,12 +947,13 @@ function renderSteps() {
       'div',
       'step-enter step-card flex-1 min-w-0 bg-card rounded-2xl border border-primary/25 shadow-soft px-4 py-3',
     );
-    card.appendChild(el('p', 'text-sm leading-relaxed', step.say));
+    const head = stepSayRow(step.say);
+    attachSpeakButton(head, step);
+    card.appendChild(head);
     if (step.why) {
       card.appendChild(
-        el(
-          'p',
-          'text-xs text-muted leading-relaxed mt-1.5 border-l-2 border-primary/25 pl-2',
+        renderRichText(
+          el('p', 'text-xs text-muted leading-relaxed mt-1.5 border-l-2 border-primary/25 pl-2'),
           `為什麼：${step.why}`,
         ),
       );
@@ -759,70 +993,240 @@ function renderSteps() {
   }
 }
 
-function renderPatternChips(patterns, activePatternId) {
+function normalizeNaming(text) {
+  return (text || '').normalize('NFKC').replace(/\s+/g, ' ').trim();
+}
+
+function setNamingStatus(kind, text) {
+  const status = qs('#namingStatus');
+  status.className = `naming-status ${kind}`;
+  status.textContent = text;
+}
+
+function resetNaming() {
+  state.namingCategories = [];
+  state.namingPatterns = [];
+  state.namingCategoryId = null;
+  state.namingPatternId = null;
+  state.namingSaved = false;
+  qs('#categorySelect').replaceChildren();
+  qs('#patternOptions').replaceChildren();
+  qs('#patternChips').replaceChildren();
+  qs('#patternInput').value = '';
+  qs('#newCategoryRow').classList.add('hidden');
+  qs('#newCategoryInput').value = '';
+  const status = qs('#namingStatus');
+  status.className = 'naming-status hidden';
+  status.textContent = '';
+  resetSaveButton();
+}
+
+function updateNamingStatus() {
+  if (state.namingSaved) return;
+  const name = qs('#patternInput').value.trim();
+  const button = qs('#btnSave');
+  const box = qs('#namingStatus');
+  qs('#patternChips').querySelectorAll('.naming-chip').forEach((chip) => {
+    chip.classList.remove('is-active');
+  });
+  if (!name) {
+    box.className = 'naming-status hidden';
+    box.textContent = '';
+    state.namingPatternId = null;
+    button.disabled = true;
+    return;
+  }
+  const match = state.namingPatterns.find(
+    (pattern) => normalizeNaming(pattern.name) === normalizeNaming(name),
+  );
+  state.namingPatternId = match ? match.id : null;
+  if (match) {
+    setNamingStatus('is-existing', `✓ 會使用既有題型「${match.name}」，不會建立第二個。`);
+    const chip = qs('#patternChips').querySelector(`[data-pattern-id="${match.id}"]`);
+    if (chip) chip.classList.add('is-active');
+  } else {
+    setNamingStatus(
+      'is-new',
+      `＋ 會建立新題型「${name}」。如果只是名字很像，先從上面的既有題型選。`,
+    );
+  }
+  button.disabled = false;
+}
+
+function renderNamingPatternOptions() {
+  const list = qs('#patternOptions');
+  list.replaceChildren();
+  state.namingPatterns.forEach((pattern) => {
+    const option = document.createElement('option');
+    option.value = pattern.name;
+    list.appendChild(option);
+  });
+}
+
+function renderNamingChips() {
   const box = qs('#patternChips');
   box.replaceChildren();
-  patterns.slice(0, 6).forEach((pattern) => {
-    const chip = el(
-      'button',
-      'min-h-[44px] px-3 rounded-full border border-line text-xs hover:border-primary hover:text-primary cursor-pointer',
-      `${pattern.category_name} / ${pattern.name}`,
-    );
+  state.namingPatterns.forEach((pattern) => {
+    const chip = el('button', 'naming-chip', pattern.name);
     chip.type = 'button';
-    if (pattern.id === activePatternId) {
-      chip.classList.add('bg-primary', 'text-white', 'border-primary');
-    }
+    chip.dataset.patternId = String(pattern.id);
     chip.addEventListener('click', () => {
-      qs('#categoryInput').value = pattern.category_name;
+      if (state.namingSaved) return;
       qs('#patternInput').value = pattern.name;
-      box.querySelectorAll('button').forEach((other) => {
-        other.classList.remove('bg-primary', 'text-white', 'border-primary');
-      });
-      chip.classList.add('bg-primary', 'text-white', 'border-primary');
+      updateNamingStatus();
     });
     box.appendChild(chip);
   });
 }
 
+async function loadNamingPatterns(categoryId, patternName = '', patternId = null) {
+  try {
+    state.namingPatterns = await api(
+      `/api/patterns?category_id=${categoryId}&include_empty=true`,
+    );
+  } catch (error) {
+    state.namingPatterns = [];
+    toast(error.message);
+  }
+  renderNamingPatternOptions();
+  renderNamingChips();
+  if (patternName) qs('#patternInput').value = patternName;
+  state.namingPatternId = patternId;
+  updateNamingStatus();
+}
+
+async function loadNamingOptions(categoryId = null, patternName = '', patternId = null) {
+  state.namingSaved = false;
+  try {
+    state.namingCategories = await api('/api/categories?include_empty=true');
+  } catch (error) {
+    toast(error.message);
+    return;
+  }
+  const select = qs('#categorySelect');
+  select.replaceChildren();
+  state.namingCategories.forEach((category) => {
+    const option = document.createElement('option');
+    option.value = String(category.id);
+    option.textContent = category.name;
+    select.appendChild(option);
+  });
+  const newOption = document.createElement('option');
+  newOption.value = '__new__';
+  newOption.textContent = '＋ 新增主題…';
+  select.appendChild(newOption);
+
+  const target =
+    categoryId && state.namingCategories.some((category) => category.id === categoryId)
+      ? categoryId
+      : (state.namingCategories[0]?.id ?? null);
+  if (target === null) {
+    select.value = '__new__';
+    state.namingCategoryId = null;
+    state.namingPatterns = [];
+    state.namingPatternId = null;
+    qs('#patternOptions').replaceChildren();
+    qs('#patternChips').replaceChildren();
+    qs('#newCategoryRow').classList.remove('hidden');
+    updateNamingStatus();
+    return;
+  }
+  select.value = String(target);
+  state.namingCategoryId = target;
+  qs('#newCategoryRow').classList.add('hidden');
+  await loadNamingPatterns(target, patternName, patternId);
+}
+
+function handleNamingCategoryChange() {
+  if (state.namingSaved) return;
+  const value = qs('#categorySelect').value;
+  if (value === '__new__') {
+    state.namingCategoryId = null;
+    state.namingPatterns = [];
+    state.namingPatternId = null;
+    qs('#patternOptions').replaceChildren();
+    qs('#patternChips').replaceChildren();
+    qs('#newCategoryRow').classList.remove('hidden');
+    qs('#newCategoryInput').focus();
+    updateNamingStatus();
+    return;
+  }
+  qs('#newCategoryRow').classList.add('hidden');
+  state.namingCategoryId = Number(value);
+  loadNamingPatterns(value, qs('#patternInput').value.trim(), null);
+}
+
+function toggleNewCategoryRow() {
+  const row = qs('#newCategoryRow');
+  const hidden = row.classList.toggle('hidden');
+  if (!hidden) qs('#newCategoryInput').focus();
+}
+
+async function createNamingCategory() {
+  const input = qs('#newCategoryInput');
+  const name = input.value.trim();
+  if (!name) {
+    toast('先填主題名稱');
+    return;
+  }
+  const button = qs('#btnCreateCategory');
+  button.disabled = true;
+  button.textContent = '建立中…';
+  try {
+    const created = await api('/api/categories', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+    input.value = '';
+    toast('主題建好了', 'ok');
+    const patternName = qs('#patternInput').value.trim();
+    await loadNamingOptions(created.id, patternName, null);
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = '建立';
+  }
+}
+
 async function savePattern() {
-  if (!state.problem) return;
-  const categoryName = qs('#categoryInput').value.trim();
+  if (!state.problem || state.namingSaved) return;
+  const categoryValue = qs('#categorySelect').value;
+  const category = state.namingCategories.find((item) => String(item.id) === categoryValue);
   const patternName = qs('#patternInput').value.trim();
-  if (!categoryName || !patternName) {
-    toast('大分類和題型都要填');
+  if (!category || !patternName) {
+    toast('主題和題型都要填');
     return;
   }
   const button = qs('#btnSave');
   button.disabled = true;
-  let saved = false;
+  button.textContent = '儲存中…';
+  const payload = state.namingPatternId
+    ? { pattern_id: state.namingPatternId }
+    : { category_name: category.name, pattern_name: patternName };
   try {
     const updated = await api(`/api/problems/${state.problem.id}/pattern`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ category_name: categoryName, pattern_name: patternName }),
+      body: JSON.stringify(payload),
     });
-    toast('收好了，已經進題庫', 'ok');
-    await loadStats();
-    await loadPatterns();
-    renderPatternGuide(updated.pattern_guide, qs('#patternCard'), {
-      patternId: updated.pattern_id,
-      patternName: updated.pattern_name,
-      categoryName: updated.category_name,
-    });
-    qs('#categoryInput').value = updated.category_name;
+    state.namingSaved = true;
+    state.problem = null;
+    state.namingPatternId = updated.pattern_id;
+    qs('#categorySelect').value = String(updated.category_id);
     qs('#patternInput').value = updated.pattern_name;
-    renderPatternChips(state.patterns, updated.pattern_id);
     qs('#namingHint').textContent = '已經存進題庫了，可以再拍下一題。';
+    setNamingStatus('is-saved', `✓ 已存入「${updated.category_name} / ${updated.pattern_name}」。`);
     button.textContent = '已存入';
     button.disabled = true;
-    button.classList.add('opacity-60');
     qs('#btnDiscard').classList.add('hidden');
-    state.problem = null;
-    saved = true;
+    toast('收好了，已經進題庫', 'ok');
+    await loadStats();
   } catch (error) {
     toast(error.message);
-  } finally {
-    if (!saved) button.disabled = false;
+    button.disabled = false;
+    button.textContent = '存進題庫';
   }
 }
 
@@ -846,6 +1250,48 @@ async function discardProblem() {
 }
 
 /* ---------- 題庫 ---------- */
+
+function shareButton(path) {
+  const button = el(
+    'button',
+    'shrink-0 min-h-[44px] px-3 rounded-lg border border-line text-xs text-muted hover:border-primary hover:text-primary cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
+    '分享',
+  );
+  button.type = 'button';
+  button.addEventListener('click', () => {
+    window.location.assign(path);
+  });
+  return button;
+}
+
+function describeImport(summary) {
+  if (!summary.problems_added) return '沒有新題目，這些題目已經在題庫裡了';
+  let text =
+    summary.patterns_created > 0
+      ? `新增 ${summary.patterns_created} 個題型、${summary.problems_added} 題`
+      : `新增 ${summary.problems_added} 題`;
+  if (summary.problems_skipped > 0) text += `；跳過 ${summary.problems_skipped} 題`;
+  return text;
+}
+
+async function importBundle(file) {
+  const button = qs('#btnImport');
+  const form = new FormData();
+  form.append('file', file, file.name);
+  button.disabled = true;
+  button.textContent = '匯入中…';
+  try {
+    const summary = await api('/api/import', { method: 'POST', body: form });
+    toast(describeImport(summary), 'ok');
+    await loadStats();
+    await loadLibrary();
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = '匯入分享包';
+  }
+}
 
 async function loadLibrary() {
   const list = qs('#categoryList');
@@ -902,7 +1348,7 @@ async function loadLibrary() {
 function renderProblemCard(problem, options = {}) {
   const card = el('article', 'bg-card rounded-2xl border border-line p-5 mb-3');
   const head = el('div', 'flex items-start justify-between gap-3');
-  head.appendChild(el('p', 'font-medium mb-1 min-w-0', problem.problem_text));
+  head.appendChild(renderRichText(el('p', 'font-medium mb-1 min-w-0'), problem.problem_text));
   if (options.onDelete) {    const remove = el(
       'button',
       'shrink-0 min-h-[44px] px-3 rounded-lg border border-line text-xs text-red-600 hover:border-red-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
@@ -954,7 +1400,7 @@ function renderProblemCard(problem, options = {}) {
   if (problem.key_move) {
     const key = el('div', 'rounded-xl bg-primary/5 border border-primary/15 px-3 py-2 mt-2');
     key.appendChild(el('p', 'text-[11px] text-primary font-medium mb-0.5', '破題句'));
-    key.appendChild(el('p', 'text-sm font-medium leading-relaxed', problem.key_move));
+    key.appendChild(renderRichText(el('p', 'text-sm font-medium leading-relaxed'), problem.key_move));
     card.appendChild(key);
   }
   const answerLine = el('p', 'text-sm text-muted mb-3 mt-2');
@@ -970,8 +1416,10 @@ function renderProblemCard(problem, options = {}) {
     const questions = el('ol', 'mt-2 space-y-1.5');
     problem.questions.forEach((question, index) => {
       const item = el('li', 'text-sm leading-relaxed');
-      item.appendChild(el('p', 'font-medium', `${index + 1}. ${question.ask}`));
-      item.appendChild(el('p', 'text-muted', question.answer));
+      item.appendChild(
+        renderRichText(el('p', 'font-medium'), `${index + 1}. ${question.ask}`),
+      );
+      item.appendChild(renderRichText(el('p', 'text-muted'), question.answer));
       questions.appendChild(item);
     });
     details.appendChild(questions);
@@ -1154,7 +1602,12 @@ async function loadCategoryDetail(categoryId) {
         await loadCategoryDetail(category.id);
       }),
     );
-    titleRow.appendChild(renameCategoryButton);
+    const categoryActions = el('div', 'flex items-center gap-2 shrink-0');
+    categoryActions.append(
+      shareButton(`/api/export?category_id=${category.id}`),
+      renameCategoryButton,
+    );
+    titleRow.appendChild(categoryActions);
     detail.appendChild(titleRow);
 
     const others = state.categories.filter((item) => item.id !== category.id);
@@ -1230,6 +1683,7 @@ async function loadCategoryDetail(categoryId) {
       head.appendChild(el('h3', 'font-display text-lg font-bold min-w-0', pattern.name));
       const headRight = el('div', 'flex items-center gap-2 shrink-0');
       headRight.appendChild(el('span', 'text-xs text-muted', `${pattern.problems.length} 題`));
+      headRight.appendChild(shareButton(`/api/export?pattern_id=${pattern.id}`));
       const rename = el(
         'button',
         'min-h-[44px] px-3 rounded-lg border border-line text-xs text-muted hover:border-primary hover:text-primary cursor-pointer',
@@ -1269,53 +1723,471 @@ async function loadCategoryDetail(categoryId) {
 
 /* ---------- 考前複習 ---------- */
 
-async function loadPracticeTypes() {
+const practiceEmptyHtml = qs('#practiceOut').innerHTML;
+
+function renderPracticeEmpty() {
+  const out = qs('#practiceOut');
+  out.className = 'practice-empty';
+  out.innerHTML = practiceEmptyHtml;
+}
+
+function practiceTodayCount(categoryId) {
+  return state.practicePatterns
+    .filter((pattern) => pattern.category_id === categoryId)
+    .reduce((sum, pattern) => sum + pattern.generated_today_count, 0);
+}
+
+function formatPracticeLast(value) {
+  if (!value) return '未曾出題';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '未曾出題';
+  const time = date.toLocaleTimeString('zh-TW', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  const now = new Date();
+  if (date.toDateString() === now.toDateString()) return `今天 ${time}`;
+  return `${date.getMonth() + 1}/${date.getDate()} ${time}`;
+}
+
+// 驗收時間顯示（spec 0018 §2.4）：同今天只顯示 HH:MM，否則 M/D HH:MM。
+function formatAcceptTime(value, emptyText) {
+  if (!value) return emptyText;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return emptyText;
+  const time = date.toLocaleTimeString('zh-TW', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  const now = new Date();
+  if (date.toDateString() === now.toDateString()) return time;
+  return `${date.getMonth() + 1}/${date.getDate()} ${time}`;
+}
+
+function comparePracticeName(a, b) {
+  return (
+    a.name.localeCompare(b.name, 'zh-Hant') ||
+    a.category_name.localeCompare(b.category_name, 'zh-Hant')
+  );
+}
+
+function sortedPracticePatterns(list) {
+  const items = list.slice();
+  if (state.practiceSort === 'name') return items.sort(comparePracticeName);
+  items.sort((a, b) => {
+    const aTime = a.last_generated_at ? Date.parse(a.last_generated_at) : null;
+    const bTime = b.last_generated_at ? Date.parse(b.last_generated_at) : null;
+    const aValid = aTime !== null && !Number.isNaN(aTime);
+    const bValid = bTime !== null && !Number.isNaN(bTime);
+    if (state.practiceSort === 'oldest') {
+      if (!aValid && !bValid) return comparePracticeName(a, b);
+      if (!aValid) return -1;
+      if (!bValid) return 1;
+      return aTime - bTime || comparePracticeName(a, b);
+    }
+    if (!aValid && !bValid) return comparePracticeName(a, b);
+    if (!aValid) return 1;
+    if (!bValid) return -1;
+    return bTime - aTime || comparePracticeName(a, b);
+  });
+  return items;
+}
+
+function practicePatternsForView() {
+  const query = state.practiceQuery.trim();
+  if (query) {
+    return state.practicePatterns.filter(
+      (pattern) => pattern.name.includes(query) || pattern.category_name.includes(query),
+    );
+  }
+  if (state.practiceTopic === null) return state.practicePatterns.slice();
+  return state.practicePatterns.filter((pattern) => pattern.category_id === state.practiceTopic);
+}
+
+function renderPracticeTopics() {
+  const box = qs('#practiceTopics');
+  box.replaceChildren();
+  state.practiceCategories.forEach((category) => {
+    const tab = el('button', 'practice-tab');
+    tab.type = 'button';
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute(
+      'aria-selected',
+      String(!state.practiceQuery && state.practiceTopic === category.id),
+    );
+    tab.dataset.categoryId = String(category.id);
+    tab.append(
+      el('span', '', category.name),
+      el('span', 'practice-tab-count', String(category.pattern_count)),
+    );
+    const today = practiceTodayCount(category.id);
+    if (today > 0) tab.append(el('span', 'practice-tab-today', `今天 ${today}`));
+    tab.addEventListener('click', () => {
+      state.practiceTopic = category.id;
+      state.practiceQuery = '';
+      qs('#practiceSearch').value = '';
+      renderPracticeTopics();
+      renderPracticeList();
+    });
+    box.appendChild(tab);
+  });
+}
+
+function renderPracticeList() {
   const box = qs('#practiceTypes');
   box.replaceChildren();
+  if (!state.practicePatterns.length) {
+    box.appendChild(el('p', 'practice-list-empty', '先拍幾題，才有題型可以練。'));
+    return;
+  }
+  const query = state.practiceQuery.trim();
+  const list = sortedPracticePatterns(practicePatternsForView());
+  if (query) {
+    box.appendChild(
+      el('p', 'text-xs text-muted px-1 py-1', `搜尋「${query}」· ${list.length} 個題型`),
+    );
+  }
+  if (!list.length) {
+    box.appendChild(
+      el('p', 'practice-list-empty', query ? '找不到符合的題型。' : '這個主題還沒有題型。'),
+    );
+    return;
+  }
+  list.forEach((pattern) => {
+    const row = el('button', 'practice-row');
+    row.type = 'button';
+    row.dataset.patternId = String(pattern.id);
+    row.setAttribute(
+      'aria-pressed',
+      String(Boolean(state.selectedPattern) && state.selectedPattern.id === pattern.id),
+    );
+    if (query) row.appendChild(el('span', 'practice-row-topic', pattern.category_name));
+    row.appendChild(el('span', 'practice-row-name', pattern.name));
+    const meta = el('span', 'practice-row-meta');
+    meta.append(
+      `${pattern.problem_count} 題 · 出題 ${pattern.practice_set_count} 次 · 上次 ${formatPracticeLast(pattern.last_generated_at)}`,
+    );
+    if (pattern.generated_today_count > 0) {
+      meta.append(
+        el('span', 'practice-row-today', ` 今天 ${pattern.generated_today_count} 次`),
+      );
+    }
+    if (pattern.accepted_count > 0) {
+      meta.append(
+        el(
+          'span',
+          'practice-row-accept',
+          ` 驗收 ${pattern.accepted_count} · 上次 ${formatAcceptTime(pattern.last_accepted_at, '未曾驗收')}`,
+        ),
+      );
+    }
+    row.appendChild(meta);
+    row.addEventListener('click', () => {
+      state.selectedPattern = pattern;
+      box.querySelectorAll('.practice-row').forEach((item) => {
+        item.setAttribute(
+          'aria-pressed',
+          String(item.dataset.patternId === String(pattern.id)),
+        );
+      });
+      syncPracticeBar();
+    });
+    box.appendChild(row);
+  });
+}
+
+function syncPracticeBar() {
+  const selected = state.selectedPattern;
+  qs('#practiceSelectedTopic').textContent = selected ? selected.category_name : '尚未選題型';
+  qs('#practiceSelectedName').textContent = selected ? selected.name : '先選一個題型';
+  const button = qs('#btnGenerate');
+  button.disabled = !selected || state.practiceBusy;
+  button.textContent = state.practiceBusy ? '出題中…' : `出 ${qs('#countSelect').value} 題`;
+}
+
+function setPracticeStage(stage) {
+  state.practiceStage = stage;
+  qs('#panel-practice').dataset.stage = stage;
+  if (stage === 'result') {
+    requestAnimationFrame(() => qs('#panel-practice').scrollTo({ top: 0 }));
+  }
+}
+
+function changePracticePattern() {
+  state.selectedPattern = null;
+  state.practiceQuery = '';
+  qs('#practiceSearch').value = '';
+  renderPracticeEmpty();
+  setPracticeStage('pick');
+  renderPracticeTopics();
+  renderPracticeList();
+  syncPracticeBar();
+  qs('#panel-practice').scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function fetchPracticeData() {
+  const [categories, patterns] = await Promise.all([
+    api('/api/categories'),
+    api('/api/patterns'),
+  ]);
+  state.practiceCategories = categories;
+  state.practicePatterns = patterns;
+}
+
+async function loadPracticeTypes() {
+  const panel = qs('#panel-practice');
+  state.practiceStage = 'pick';
+  panel.dataset.stage = 'pick';
+  state.practiceBusy = false;
+  state.practiceQuery = '';
+  state.selectedPattern = null;
+  qs('#practiceSearch').value = '';
+  qs('#practiceSort').value = state.practiceSort;
+  qs('#countSelect').disabled = false;
+  renderPracticeEmpty();
+  resetPracticeLog();
+  panel.scrollTo({ top: 0 });
   try {
-    state.patterns = await api('/api/patterns');
+    await fetchPracticeData();
+  } catch (error) {
+    toast(error.message);
+    state.practiceCategories = [];
+    state.practicePatterns = [];
+  }
+  if (!state.practiceCategories.some((category) => category.id === state.practiceTopic)) {
+    const best = state.practiceCategories
+      .slice()
+      .sort(
+        (a, b) =>
+          b.pattern_count - a.pattern_count || a.name.localeCompare(b.name, 'zh-Hant'),
+      )[0];
+    state.practiceTopic = best ? best.id : null;
+  }
+  renderPracticeTopics();
+  renderPracticeList();
+  syncPracticeBar();
+}
+
+async function refreshPracticePatterns() {
+  try {
+    await fetchPracticeData();
   } catch (error) {
     toast(error.message);
     return;
   }
-  if (!state.patterns.length) {
-    box.appendChild(
-      el(
-        'p',
-        'text-sm text-muted rounded-2xl border border-dashed border-line p-5',
-        '先拍幾題，才有題型可以練。',
-      ),
+  if (state.selectedPattern) {
+    state.selectedPattern =
+      state.practicePatterns.find((pattern) => pattern.id === state.selectedPattern.id) || null;
+  }
+  renderPracticeTopics();
+  renderPracticeList();
+  syncPracticeBar();
+}
+
+/* ---------- 練習紀錄（ADR 0011：家長驗收） ---------- */
+
+function caretIcon(className) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', className);
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  path.setAttribute('d', 'm6 9 6 6 6-6');
+  svg.appendChild(path);
+  return svg;
+}
+
+function setPracticeLogOpen(open) {
+  state.practiceLogOpen = open;
+  const button = qs('#btnPracticeLog');
+  const body = qs('#practiceLogBody');
+  button.setAttribute('aria-expanded', String(open));
+  button.classList.toggle('is-open', open);
+  body.classList.toggle('hidden', !open);
+  if (open && state.practiceLogSets === null) loadPracticeLog();
+}
+
+function resetPracticeLog() {
+  state.practiceLogOpen = false;
+  state.practiceLogSets = null;
+  const button = qs('#btnPracticeLog');
+  button.setAttribute('aria-expanded', 'false');
+  button.classList.remove('is-open');
+  const body = qs('#practiceLogBody');
+  body.classList.add('hidden');
+  body.replaceChildren();
+}
+
+async function loadPracticeLog() {
+  if (state.practiceLogBusy) return;
+  state.practiceLogBusy = true;
+  const body = qs('#practiceLogBody');
+  body.replaceChildren(el('p', 'practice-log-empty', '載入中…'));
+  try {
+    state.practiceLogSets = await api('/api/practice-sets');
+  } catch (error) {
+    toast(error.message);
+    state.practiceLogSets = [];
+  } finally {
+    state.practiceLogBusy = false;
+  }
+  renderPracticeLog();
+}
+
+function renderPracticeLog() {
+  const body = qs('#practiceLogBody');
+  body.replaceChildren();
+  const sets = state.practiceLogSets || [];
+  if (!sets.length) {
+    body.appendChild(
+      el('p', 'practice-log-empty', '還沒有練習紀錄。出過題後，逐題驗收的結果會記在這裡。'),
     );
     return;
   }
-  state.patterns.forEach((pattern) => {
-    const button = el(
-      'button',
-      'w-full text-left bg-card border border-line rounded-2xl px-5 py-4 hover:border-primary cursor-pointer',
-    );
-    button.type = 'button';
-    button.dataset.patternId = String(pattern.id);
-    button.append(
-      el('span', 'text-[11px] text-muted block', pattern.category_name),
-      el('span', 'font-display font-bold block', pattern.name),
-      el('span', 'count-label block text-xs text-muted mt-0.5', `${pattern.problem_count} 題`),
-    );
-    button.addEventListener('click', () => {
-      box.querySelectorAll('button').forEach((other) => {
-        other.classList.remove('bg-primary', 'text-white', 'border-primary');
-        other.classList.add('bg-card', 'border-line');
-        other.querySelector('.count-label').classList.remove('text-white/70');
-        other.querySelector('.count-label').classList.add('text-muted');
-      });
-      button.classList.add('bg-primary', 'text-white', 'border-primary');
-      button.classList.remove('bg-card', 'border-line');
-      const label = button.querySelector('.count-label');
-      label.classList.remove('text-muted');
-      label.classList.add('text-white/70');
-      state.selectedPattern = pattern;
-    });
-    box.appendChild(button);
+  sets.forEach((set) => body.appendChild(renderPracticeLogSet(set)));
+}
+
+function renderPracticeLogSet(set) {
+  const card = el('article', 'practice-log-set');
+  const acceptedCount = () => set.items.filter((item) => item.accepted_at).length;
+  const progress = el(
+    'span',
+    'practice-log-set-progress',
+    `${acceptedCount()}/${set.items.length} 已驗收`,
+  );
+  const refreshProgress = () => {
+    progress.textContent = `${acceptedCount()}/${set.items.length} 已驗收`;
+  };
+
+  const head = el('button', 'practice-log-set-head');
+  head.type = 'button';
+  head.setAttribute('aria-expanded', 'false');
+  head.append(
+    el('span', 'practice-log-set-name', set.pattern_name || '（題型已刪除）'),
+    el(
+      'span',
+      'practice-log-set-meta',
+      `${set.category_name || '—'} · ${formatAcceptTime(set.created_at, '時間未知')}`,
+    ),
+    progress,
+    caretIcon('practice-log-set-caret'),
+  );
+
+  const body = el('div', 'practice-log-set-body hidden');
+  set.items.forEach((item) =>
+    body.appendChild(renderPracticeLogItem(set, item, refreshProgress)),
+  );
+
+  head.addEventListener('click', () => {
+    const collapsed = body.classList.toggle('hidden');
+    head.setAttribute('aria-expanded', String(!collapsed));
+    head.classList.toggle('is-open', !collapsed);
   });
+
+  card.append(head, body);
+  return card;
+}
+
+function renderPracticeLogItem(set, item, onAcceptChange) {
+  const card = el('article', 'practice-log-item');
+  card.appendChild(
+    renderRichText(el('p', 'practice-log-item-problem'), `${item.item_no}. ${item.problem_text}`),
+  );
+  if (item.tip) {
+    card.appendChild(
+      renderRichText(el('p', 'practice-log-item-tip'), `提示：${item.tip}`),
+    );
+  }
+
+  const answer = el('p', 'practice-log-item-answer hidden');
+  const answerMath = el('span', '');
+  answer.append('答案：', answerMath);
+  const steps = el('ol', 'space-y-2 mt-3 hidden');
+
+  const acceptButton = practiceButton('');
+  acceptButton.classList.add('practice-accept');
+  const answerButton = practiceButton('看答案');
+  const stepsButton = practiceButton('看解題過程');
+  const actions = el('div', 'flex flex-wrap gap-2 mt-3');
+  actions.append(acceptButton, answerButton, stepsButton);
+  card.append(actions, answer, steps);
+
+  const syncAccept = () => {
+    const done = Boolean(item.accepted_at);
+    acceptButton.setAttribute('aria-pressed', String(done));
+    acceptButton.classList.toggle('is-done', done);
+    acceptButton.textContent = done
+      ? `✓ 已驗收 ${formatAcceptTime(item.accepted_at)}`
+      : 'OK 驗收';
+  };
+  syncAccept();
+
+  acceptButton.addEventListener('click', async () => {
+    acceptButton.disabled = true;
+    try {
+      const result = await api(`/api/practice-sets/${set.id}/items/${item.item_no}/accept`, {
+        method: 'POST',
+      });
+      item.accepted_at = result.accepted_at;
+      syncAccept();
+      if (onAcceptChange) onAcceptChange();
+      await refreshPracticePatterns();
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      acceptButton.disabled = false;
+    }
+  });
+
+  const showAnswer = () => {
+    renderMath(item.answer, answerMath);
+    answer.classList.remove('hidden');
+    answerButton.textContent = '收起答案';
+  };
+
+  answerButton.addEventListener('click', () => {
+    if (answer.classList.contains('hidden')) {
+      showAnswer();
+    } else {
+      answer.classList.add('hidden');
+      answerButton.textContent = '看答案';
+    }
+  });
+
+  stepsButton.addEventListener('click', async () => {
+    if (item.steps) {
+      const hidden = steps.classList.toggle('hidden');
+      showAnswer();
+      stepsButton.textContent = hidden ? '看解題過程' : '收起解題過程';
+      return;
+    }
+    stepsButton.disabled = true;
+    stepsButton.textContent = '正在想這題…';
+    try {
+      const solution = await api(`/api/practice-sets/${set.id}/items/${item.item_no}/solution`, {
+        method: 'POST',
+      });
+      item.steps = solution.steps;
+      renderStepList(steps, solution.steps);
+      steps.classList.remove('hidden');
+      showAnswer();
+      stepsButton.textContent = '收起解題過程';
+    } catch (error) {
+      toast(error.message);
+      stepsButton.textContent = '看解題過程';
+    } finally {
+      stepsButton.disabled = false;
+    }
+  });
+
+  return card;
 }
 
 function practiceButton(text) {
@@ -1330,9 +2202,11 @@ function practiceButton(text) {
 
 function renderPracticeItem(out, set, item) {
   const card = el('article', 'border border-line rounded-2xl p-4 mb-3');
-  card.appendChild(el('p', 'font-medium', `${item.no}. ${item.problem_text}`));
+  card.appendChild(
+    renderRichText(el('p', 'font-medium'), `${item.no}. ${item.problem_text}`),
+  );
   if (item.tip) {
-    card.appendChild(el('p', 'text-sm text-muted mt-2', `提示：${item.tip}`));
+    card.appendChild(renderRichText(el('p', 'text-sm text-muted mt-2'), `提示：${item.tip}`));
   }
 
   const answer = el('p', 'text-sm text-primary font-medium mt-3 hidden');
@@ -1343,8 +2217,13 @@ function renderPracticeItem(out, set, item) {
 
   const answerButton = practiceButton('看答案');
   const stepsButton = practiceButton('看解題過程');
+  const speakAllButton = practiceButton('全部念');
+  speakAllButton.classList.add('speak-btn');
+  speakAllButton.dataset.speaking = '0';
+  speakAllButton.dataset.label = '全部念';
   const actions = el('div', 'flex flex-wrap gap-2 mt-3');
   actions.append(answerButton, stepsButton);
+  if (speechOn()) actions.append(speakAllButton);
   card.append(actions, answer, steps);
   out.appendChild(card);
 
@@ -1388,6 +2267,80 @@ function renderPracticeItem(out, set, item) {
       stepsButton.disabled = false;
     }
   });
+
+  speakAllButton.addEventListener('click', async () => {
+    if (speech.available === false) {
+      toast(REASONS.tts_unavailable);
+      return;
+    }
+    if (speakAllButton.dataset.speaking === '1') {
+      speechStop();
+      return;
+    }
+    if (!item.steps) {
+      speakAllButton.disabled = true;
+      speakAllButton.textContent = '正在想這題…';
+      try {
+        const solution = await api(`/api/practice-sets/${set.id}/items/${item.no}/solution`, {
+          method: 'POST',
+        });
+        item.steps = solution.steps;
+        renderStepList(steps, solution.steps);
+        steps.classList.remove('hidden');
+        showAnswer();
+        stepsButton.textContent = '收起解題過程';
+      } catch (error) {
+        toast(error.message);
+        setSpeaking(speakAllButton, false);
+        return;
+      } finally {
+        speakAllButton.disabled = false;
+      }
+    }
+    await speakAll(item.steps, speakAllButton);
+  });
+}
+
+function renderPracticeResult(set) {
+  const out = qs('#practiceOut');
+  out.className = 'practice-result-body';
+  out.replaceChildren();
+
+  const head = el('div', 'practice-result-head');
+  const titleBox = el('div', 'min-w-0');
+  titleBox.append(el('span', 'practice-eyebrow', `${set.category_name} · 出題結果`));
+  titleBox.append(el('h3', 'practice-result-title', set.pattern_name));
+  titleBox.append(
+    el('p', 'practice-result-sub', '拿紙筆自己算，算完先對答案，錯了再看解題過程。'),
+  );
+  const tools = el('div', 'practice-result-tools');
+  tools.append(el('span', 'practice-badge', `${set.items.length} 題`));
+  const change = el('button', 'practice-change', '換題型');
+  change.type = 'button';
+  change.addEventListener('click', changePracticePattern);
+  tools.append(change);
+  head.append(titleBox, tools);
+
+  const card = el('div', 'practice-result-card');
+  const guide = el('div', 'mb-4');
+  card.appendChild(guide);
+  renderPatternGuide(set.pattern_guide, guide, {
+    patternId: set.pattern_id,
+    patternName: set.pattern_name,
+    categoryName: set.category_name,
+  });
+  set.items.forEach((item) => renderPracticeItem(card, set, item));
+
+  const footer = el('div', 'practice-footer');
+  footer.append(el('span', '', '算完再對答案；錯了再看解題過程。'));
+  const actions = el('div', 'practice-footer-actions');
+  const again = practiceButton(`再出 ${set.items.length} 題`);
+  again.addEventListener('click', generatePractice);
+  actions.appendChild(again);
+  footer.appendChild(actions);
+  card.appendChild(footer);
+
+  out.append(head, card);
 }
 
 async function generatePractice() {
@@ -1395,8 +2348,14 @@ async function generatePractice() {
     toast('先挑一個題型');
     return;
   }
+  if (state.practiceBusy) return;
+  state.practiceBusy = true;
+  qs('#countSelect').disabled = true;
   const count = Number(qs('#countSelect').value);
+  syncPracticeBar();
+  setPracticeStage('result');
   const out = qs('#practiceOut');
+  out.className = 'practice-result-body';
   out.replaceChildren(el('p', 'text-sm text-muted', '出題中…'));
   try {
     const set = await api('/api/practice-sets', {
@@ -1404,27 +2363,16 @@ async function generatePractice() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ pattern_id: state.selectedPattern.id, count }),
     });
-    out.replaceChildren();
-    out.appendChild(
-      el(
-        'h3',
-        'font-display text-xl font-bold mb-1',
-        `${set.category_name} / ${set.pattern_name}　${set.items.length} 題`,
-      ),
-    );
-    out.appendChild(
-      el('p', 'text-sm text-muted mb-4', '拿紙筆自己算，算完先對答案，錯了再看解題過程。'),
-    );
-    const guideBox = el('div', 'mb-4');
-    out.appendChild(guideBox);
-    renderPatternGuide(set.pattern_guide, guideBox, {
-      patternId: set.pattern_id,
-      patternName: set.pattern_name,
-      categoryName: set.category_name,
-    });
-    set.items.forEach((item) => renderPracticeItem(out, set, item));
+    renderPracticeResult(set);
+    await refreshPracticePatterns();
   } catch (error) {
+    toast(error.message);
     out.replaceChildren(el('p', 'text-sm text-red-600', error.message));
+    setPracticeStage('pick');
+  } finally {
+    state.practiceBusy = false;
+    qs('#countSelect').disabled = false;
+    syncPracticeBar();
   }
 }
 
@@ -1462,6 +2410,14 @@ qs('#filePick').addEventListener('change', handleFileInput);
 qs('#btnStartSteps').addEventListener('click', startSteps);
 qs('#btnSkipThinking').addEventListener('click', startSteps);
 
+qs('#btnSpeakAll').addEventListener('click', () => {
+  if (speech.available === false) {
+    toast(REASONS.tts_unavailable);
+    return;
+  }
+  speakAll(state.steps, qs('#btnSpeakAll'));
+});
+
 qs('#btnNext').addEventListener('click', () => {
   if (!state.started) return;
   if (state.revealed < state.steps.length) {
@@ -1482,10 +2438,47 @@ qs('#btnFail').addEventListener('click', () => {
 qs('#btnDiscard').addEventListener('click', discardProblem);
 
 qs('#btnSave').addEventListener('click', savePattern);
+qs('#categorySelect').addEventListener('change', handleNamingCategoryChange);
+qs('#btnAddCategory').addEventListener('click', toggleNewCategoryRow);
+qs('#btnCreateCategory').addEventListener('click', createNamingCategory);
+qs('#patternInput').addEventListener('input', updateNamingStatus);
+qs('#newCategoryInput').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    createNamingCategory();
+  }
+});
+
 qs('#btnGenerate').addEventListener('click', generatePractice);
+qs('#btnPracticeLog').addEventListener('click', () =>
+  setPracticeLogOpen(!state.practiceLogOpen),
+);
+qs('#practiceSearch').addEventListener('input', (event) => {
+  state.practiceQuery = event.target.value.trim();
+  renderPracticeTopics();
+  renderPracticeList();
+});
+qs('#practiceSort').addEventListener('change', (event) => {
+  state.practiceSort = event.target.value;
+  renderPracticeList();
+});
+qs('#countSelect').addEventListener('change', syncPracticeBar);
+
+qs('#btnImport').addEventListener('click', () => qs('#bundleInput').click());
+qs('#bundleInput').addEventListener('change', (event) => {
+  const input = event.target;
+  const file = input.files && input.files[0];
+  input.value = '';
+  if (!file) return;
+  const ok = window.confirm(
+    `匯入「${file.name}」？已經存在的題目會跳過，新的題目會加進題庫。`,
+  );
+  if (ok) importBundle(file);
+});
 
 if (!inlineCameraAvailable()) showCameraFallback();
 qs('#hostBadge').textContent = location.host;
 
+ensureSpeech();
 loadStats();
 checkHealth();

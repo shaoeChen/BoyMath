@@ -39,6 +39,7 @@ uv run uvicorn app.main:app --reload
 
 - `verify/flow.js` 用 Playwright 開真的瀏覽器跑完整流程，並截圖到 `verify/`。
 - `verify/delete_flow.py`、`verify/capture_flow.py`、`verify/library_flow.py` 是 Python 的 Playwright 腳本，分別搭配 `verify/serve_0006.py`、`verify/serve_0007.py`、`verify/serve_0008.py`（FakeSolver）起暫存伺服器。
+- `verify/math_text_flow.py` 搭配 `verify/serve_0017.py`，驗證題目／答案／步驟文字的 `^` 次方排版（先起 `serve_0017.py`，再跑 flow）。
 - 需要 `npm install playwright`（Python 腳本用系統 Python 的 playwright），屬於開發輔助，不是系統的一部分；`verify/` 與 `.tmp/` 不在 `ruff` 範圍。
 - 每次改前端都應該跑一次，確認沒有 console error。
 

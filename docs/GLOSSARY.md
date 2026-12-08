@@ -52,11 +52,19 @@
 
 ### 大分類 category
 
-課本或講義的一章，底下可以有很多題型。
+使用者定義的主題桶，底下可以有很多題型；不是課本目錄或章節。agent 不得自動建立大分類，對不到的名稱收斂到保留的「其他」。
 
-- 例：「分數四則運算」、「因數與倍數」。
-- 應避免的同義詞：章、類別、category、problem_type 的中文口語（文件用「大分類」）。
-- 對應：`problem_type` 資料表、`app/routers/categories.py`。
+- 例：本次整理後的「指數」、「科學記號」、「因數與倍數」、「分數四則運算」。
+- 只有使用者能透過 `POST /api/categories` 明確建立新大分類。
+- 應避免的同義詞：章、章節、課本目錄、類別、category、problem_type 的中文口語（文件用「大分類」）。
+- 對應：`problem_type` 資料表、`app/routers/categories.py`、[ADR 0009](adr/0009-大分類由使用者定義.md)。
+
+### 解析 resolve
+
+伺服器把 agent 或使用者給的名稱，依正規化、alias 與模糊比對收斂到既有大分類；對不到就進「其他」。只做收斂，不自動建立大分類。
+
+- 題型只做精確與正規化比對，不做模糊自動合併，避免把不同教法併掉。
+- 對應：`app/topics.py`。
 
 ### 題型 pattern
 
@@ -89,12 +97,28 @@ agent 依某個題型生成、供考前練習的相似題目。
 - 應避免的同義詞：複習組、測驗、exam。
 - 對應：`practice_set` 資料表、`app/routers/practice.py`。
 
+### 練習紀錄 practice_log
+
+歷次練習組與項目的集合，複習面板中的「練習紀錄」區塊。
+
+- 依產生時間倒序，預設 limit 50；供家長事後找回舊練習組、逐題核對與驗收。
+- 應避免的同義詞：題目歷史、練習歷史、作答紀錄。
+- 對應：`GET /api/practice-sets`、考前複習面板的「練習紀錄」區塊、[ADR 0011](adr/0011-練習驗收.md)。
+
 ### 題庫 library
 
 已歸檔的大分類、題型與題目的集合，是「翻題庫」入口看到的東西。
 
 - 應避免的同義詞：資料庫、收藏、database（那是指 SQLite）。
 - 對應：題型查詢相關端點。
+
+### 分享包 bundle
+
+可以匯出、可以匯入的單一 JSON 檔，內含一個大分類或一個題型的題型卡、題目與解題流程。
+
+- 只有文字，不含照片、練習組與 `agent_call`；身分用名稱，不用 id。
+- 應避免的同義詞：備份檔（用途不同）、壓縮檔、export 檔。
+- 對應：`app/bundle.py`、`GET /api/export`、`POST /api/import`、[ADR 0008](adr/0008-分享包格式與匯入合併.md)。
 
 ## 動作
 
@@ -108,10 +132,18 @@ agent 依某個題型生成、供考前練習的相似題目。
 
 ### 考前複習 practice
 
-選一個題型、請 agent 生成類題、小孩自己在紙筆上算的流程。系統不記錄作答。
+選一個題型、請 agent 生成類題、小孩自己在紙筆上算的流程。系統不記錄小孩的作答過程，但記錄家長的驗收，見 [ADR 0011](adr/0011-練習驗收.md)。
 
 - 應避免的同義詞：測驗、考試、exam。
-- 對應：`POST /api/practice-sets`。
+- 對應：`POST /api/practice-sets`、「練習紀錄」區塊。
+
+### 驗收 accept
+
+家長確認小孩手寫同類題的過程與答案無誤、標記該題通過的動作。
+
+- 只記「通過」單態；取消＝誤點修正，直接清空、不保留歷史事件，見 [ADR 0011](adr/0011-練習驗收.md)。
+- 應避免的同義詞：確認、勾卡、蓋章、批改。
+- 對應：`practice_item.accepted_at`、`POST /api/practice-sets/{set_id}/items/{item_no}/accept`。
 
 ### 合併大分類 category_merge
 
@@ -136,6 +168,15 @@ agent 依某個題型生成、供考前練習的相似題目。
 - 應避免的同義詞：移動題型到別章、move type。
 - 對應：`POST /api/patterns/{id}/move`、`app/routers/patterns.py`。
 
+### 題型合併 pattern_merge
+
+把同一個大分類底下的數個題型併成一個；題目、練習組與題型卡一起搬，來源題型刪除。
+
+- 目標已有卡時保留目標的卡，目標沒有卡才採用來源的卡；規則同 [ADR 0005](adr/0005-大分類合併.md)，見 [ADR 0010](adr/0010-題型合併.md)。
+- 只由使用者或整理腳本明確发起，resolve 不會自動合併（[ADR 0009](adr/0009-大分類由使用者定義.md)）。
+- 應避免的同義詞：合併題型、merge pattern、subtype merge。
+- 對應：`POST /api/patterns/merge`、`app/db.py` 的 `merge_patterns`。
+
 ### 改題型 problem_retype
 
 把單一題目改掛到同一個大分類底下的另一個題型，或當場建立的新題型。
@@ -150,6 +191,28 @@ agent 依某個題型生成、供考前練習的相似題目。
 
 - 應避免的同義詞：移除題目、delete problem。
 - 對應：`DELETE /api/problems/{id}`、`app/routers/problems.py`。
+
+### 匯出 export
+
+把一個大分類或一個題型寫成分享包下載的動作；不改動任何資料。
+
+- 應避免的同義詞：備份、下載題庫、backup。
+- 對應：`GET /api/export`、`app/routers/bundles.py`。
+
+### 匯入 import
+
+把分享包讀進自己的題庫的動作；同名大分類與題型合併，題目文字相同就跳過。
+
+- 應避免的同義詞：上傳、載入、restore（那是整庫還原）。
+- 對應：`POST /api/import`、`db.import_bundle`。
+
+### 朗讀 read_aloud
+
+用 TTS 把解題步驟的觀念說明念給小孩聽的動作；只念每拍的 `say`，不念數學式與「為什麼」。
+
+- 走後端代理呼叫本機 TTS 服務（服務只綁 `127.0.0.1`，瀏覽器連不到）；`.env` 沒設 `TTS_BASE_URL` 時按鈕不顯示，見 [spec 0013](specs/0013-朗讀.md)。
+- 應避免的同義詞：語音播放、text-to-speech、念題。
+- 對應：`POST /api/speech`、`app/speech.py`。
 
 ## 系統元件
 

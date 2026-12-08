@@ -2,7 +2,11 @@
 
 ## 目前狀態
 
-spec 0001（MVP）、spec 0002（類題看解題過程）、spec 0003（教學層）、spec 0004（大分類與題型兩層）、spec 0005（大分類合併）、spec 0006（刪除題目）、spec 0007（拍題流程修正與「不要這題」）、spec 0008（題庫整理）、spec 0009（回最上面）、spec 0010（各面板的 sticky 標題列）、spec 0011（區網平板使用）都已完成。題型卡掛在「題型 pattern」，不是掛在「大分類 category」；解題輸出仍含題目思考與每拍為什麼，`math` 分數一律用 `\dfrac`。
+spec 0001（MVP）、spec 0002（類題看解題過程）、spec 0003（教學層）、spec 0004（大分類與題型兩層）、spec 0005（大分類合併）、spec 0006（刪除題目）、spec 0007（拍題流程修正與「不要這題」）、spec 0008（題庫整理）、spec 0009（回最上面）、spec 0010（各面板的 sticky 標題列）、spec 0011（區網平板使用）、spec 0012（分享包）、spec 0013（朗讀）都已完成。spec 0019（開源釋出）進行中：MIT 授權、英文 README 與 GitHub 社群檔案已就位，待發佈與 CI 驗證（[spec 0019](specs/0019-開源釋出.md)）。題型卡掛在「題型 pattern」，不是掛在「大分類 category」；解題輸出仍含題目思考與每拍為什麼，`math` 分數一律用 `\dfrac`。
+
+朗讀（TTS）走後端代理：TTS 服務（Docker 的 Kokoro）只綁 `127.0.0.1`，瀏覽器一律打 `POST /api/speech`，由 `app/speech.py` 轉過去；`.env` 沒設 `TTS_BASE_URL` 時「聽」與「全部念」不顯示，見 [spec 0013](specs/0013-朗讀.md)。
+
+分享包是純文字 JSON（大分類或題型），不帶照片；匯入的題目 `image_path` 是空字串，前端本來就沒有顯示存下來的照片，所以看不出差別，見 [ADR 0008](adr/0008-分享包格式與匯入合併.md)。
 
 平板透過區網使用時，`http://<電腦 IP>` 不是安全來源，`getUserMedia` 不可用，拍題改走系統相機（`input capture`）；電腦在本機 `localhost` 仍走頁內相機，見 [ADR 0007](adr/0007-區網以HTTP提供拍照走原生相機.md)。
 
@@ -12,8 +16,17 @@ spec 0001（MVP）、spec 0002（類題看解題過程）、spec 0003（教學�
 BoyMath/
 ├── AGENTS.md                 # 必須遵守的規則與文件連結（200 行以內）
 ├── CLAUDE.md                 # 一行：@AGENTS.md
-├── .env                      # 本機設定（GLM_API_KEY、選填 GLM_BASE_URL），不進版控
-├── .gitignore                # 排除 .env、data/、.venv/ 等
+├── README.md                 # 英文門面：安裝、設定、使用流程、疑難排解
+├── README.zh-TW.md           # 正體中文版 README
+├── LICENSE                   # MIT
+├── CONTRIBUTING.md           # 貢獻指南（英文）
+├── SECURITY.md               # 安全性回報（英文）
+├── CODE_OF_CONDUCT.md        # 行為準則（英文；採用 Contributor Covenant 2.1）
+├── CHANGELOG.md              # 版本紀錄（Keep a Changelog）
+├── .env.example              # .env 範本（只有鍵與註解，沒有值）
+├── .gitignore                # 排除 .env、data/、logs/、.venv/ 等
+├── .gitattributes            # 換行與二進位檔規則
+├── .github/                  # CI、issue 表單、PR 模板、dependabot
 ├── pyproject.toml            # 依賴、ruff、pytest 設定
 ├── uv.lock                   # 鎖定版本
 ├── app/
@@ -21,8 +34,11 @@ BoyMath/
 │   ├── config.py             # 路徑與常數（唯一的來源）
 │   ├── db.py                 # SQLite 建表、migration 與所有 SQL
 │   ├── schema.py             # agent 輸出契約（含 PatternGuide／Thinking）、API 模型
+│   ├── topics.py             # 主題／題型解析：正規化、alias、模糊收斂，對不到進「其他」
 │   ├── deps.py               # FastAPI 依賴：資料庫連線、solver
 │   ├── images.py             # 圖片落地
+│   ├── bundle.py             # 分享包：序列化、解析與匯入資料轉換
+│   ├── speech.py             # 朗讀（TTS）客戶端：代理呼叫、健康檢查與記憶體快取
 │   ├── agent/
 │   │   ├── errors.py         # solver 的例外型別
 │   │   ├── service.py        # Solver 介面、FakeSolver、PiSolver
@@ -32,13 +48,15 @@ BoyMath/
 │   │   └── recorder.py       # 包住 agent 呼叫，成敗都留 agent_call
 │   ├── routers/
 │   │   ├── problems.py       # POST /api/problems、PATCH /api/problems/{id}/pattern、DELETE /api/problems/{id}
-│   │   ├── categories.py     # 大分類列表、詳細頁（含題型）、改名與合併
-│   │   ├── patterns.py       # 題型列表、改名、搬移、題型卡生成與編輯
-│   │   └── practice.py       # 練習組與類題的解題流程
+│   │   ├── categories.py     # 大分類列表、詳細頁（含題型）、建立、改名與合併
+│   │   ├── patterns.py       # 題型列表（含出題統計）、改名、搬移、題型卡生成與編輯
+│   │   ├── practice.py       # 練習組、類題解題流程與練習紀錄驗收
+│   │   ├── bundles.py        # 分享包匯出與匯入
+│   │   └── speech.py         # POST /api/speech、GET /api/speech/available
 │   └── static/
-│       ├── index.html        # 前端版面（原型 B，含教學層）
+│       ├── index.html        # 前端版面（A 版型：主題 tabs＋compact 題型列＋固定動作列，含教學層）
 │       ├── app.js            # 前端邏輯
-│       └── app.css           # 動效與 reduced-motion
+│       └── app.css           # 設計 token、面板、複習／命名卡樣式、動效與 reduced-motion
 ├── tests/                    # pytest
 ├── data/                     # 執行時產生，不進版控
 │   ├── boymath.db
@@ -47,7 +65,8 @@ BoyMath/
 ├── prototypes/               # UI 原型（可丟棄）
 └── verify/                   # 瀏覽器端到端驗證腳本（開發輔助）
     ├── flow.js               # 需要 npm install playwright
-    └── sample.png            # 測試用圖片
+    ├── sample.png            # 測試用圖片
+    └── spec0014/             # 複習選題、命名卡與合併後驗收（Playwright＋FakeSolver）
 ```
 
 ## 執行流程
@@ -62,19 +81,23 @@ FastAPI ──┬── SQLite（data/boymath.db）
 
 ## 資料流
 
-1. `POST /api/problems` 收下圖片 → `images.save_image` 落地 → `solver.solve` → `run_recorded` 寫 `agent_call` → `db.upsert_category` + `db.upsert_pattern`；題型還沒有卡時寫入 `pattern_guide` → `db.create_problem` 存 `thinking_json`、`pattern_id` 與每拍 `why` → 回 `ProblemResponse`（含 `category_name`、`pattern_name`、`pattern_guide`）。
-2. 前端先顯示題型卡（標題是「大分類 / 題型」）與思考問題（答案先蓋住）；按「看解題」才逐拍揭露 `steps`，每拍顯示 `why`，演完才解鎖命名。命名卡有大分類與題型兩個欄位。題目區右上角的「不要這題」在結果一出現就能按，走第 10 步的刪除。拍題入口有兩種：頁內相機（本機 `localhost`）與平板相機／相簿（`#fileInput`、`#filePick`）；上傳前在前端把長邊縮到 2560 以內。拍題、題庫與考前衝三個面板的標題列都 sticky，捲到哪裡都能按「回上一頁」；捲超過 240 px 右邊出現「回最上面」。
-3. `PATCH /api/problems/{id}/pattern` 依 `pattern_id` 或 `{category_name, pattern_name}` 改掛題型；舊題型變成 0 題時把卡複製到新題型。
-4. `POST /api/practice-sets` 依 `pattern_id` 生成類題，寫 `practice_set`（`pattern_id` + `type_id`）+ `practice_item`，回傳 `pattern_guide`。
-5. `GET /api/categories` 只列至少有一題的大分類，附 `pattern_count`、`problem_count`。
+1. `POST /api/problems` 收下圖片 → `images.save_image` 落地 → `topics.known_categories` 讀題庫既有的大分類與題型 → `solver.solve`（prompt 注入既有名稱清單，命名優先沿用）→ `run_recorded` 寫 `agent_call` → `topics.resolve_category` + `topics.resolve_pattern`（對不到的主題進「其他」；完全同名／正規化同名的題型重用，不自動建立新大分類）；題型還沒有卡時寫入 `pattern_guide` → `db.create_problem` 存 `thinking_json`、`pattern_id` 與每拍 `why` → 回 `ProblemResponse`（含 `category_name`、`pattern_name`、`pattern_guide`）。
+2. 前端先顯示題型卡（標題是「大分類 / 題型」）與思考問題（答案先蓋住）；按「看解題」才逐拍揭露 `steps`，每拍顯示 `why`，演完才解鎖命名。命名卡是大分類 select＋題型 datalist／chips；同名走既有題型，新名建立新題型，也可當場「＋ 新增主題」。題目區右上角的「不要這題」在結果一出現就能按，走第 10 步的刪除。拍題入口有兩種：頁內相機（本機 `localhost`）與平板相機／相簿（`#fileInput`、`#filePick`）；上傳前在前端把長邊縮到 2560 以內。拍題、題庫與考前衝三個面板的標題列都 sticky，捲到哪裡都能按「回上一頁」；捲超過 240 px 右邊出現「回最上面」。
+3. `PATCH /api/problems/{id}/pattern` 依 `pattern_id` 或名稱改掛題型；名稱走 `topics.resolve_*`；舊題型變成 0 題時把卡複製到新題型。
+4. `POST /api/practice-sets` 依 `pattern_id` 生成類題，寫 `practice_set`（`pattern_id` + `type_id`）+ `practice_item`，回傳 `pattern_guide`。複習列表的 `practice_set_count`、`last_generated_at`、`generated_today_count` 都由 `practice_set` 即時聚合，不另存計數。
+5. `GET /api/categories` 預設只列至少有一題的大分類，附 `pattern_count`、`problem_count`；`?include_empty=true` 連 0 題的主題一起回，供命名卡使用。
 6. `GET /api/categories/{id}` 回大分類底下的題型（含卡）與每題的破題句／思考問題／steps（含 `why`）；0 題的題型不列。
-7. `GET /api/patterns` 列出有題目的題型，供複習選題；`PATCH /api/patterns/{id}` 改名；`POST`／`PATCH /api/patterns/{id}/guide` 生成或編輯題型卡（生成時 `kind="pattern_guide"`）。
-8. `POST /api/practice-sets/{id}/items/{no}/solution` 依類題文字請 agent 講解，寫一筆 `agent_call`（`kind="solve_practice"`）；步驟不落地，重播就看那筆紀錄。
+7. `GET /api/patterns` 列出題型供複習選題；預設只回有題目的，附 `practice_set_count`、`last_generated_at`、`generated_today_count`、`accepted_count`、`last_accepted_at`（後兩者由 `practice_item.accepted_at` 即時聚合，見 [ADR 0011](adr/0011-練習驗收.md)）；`?include_empty=true&category_id=` 供命名卡列出某主題全部題型。`PATCH /api/patterns/{id}` 改名；`POST`／`PATCH /api/patterns/{id}/guide` 生成或編輯題型卡（生成時 `kind="pattern_guide"`）。
+8. `POST /api/practice-sets/{id}/items/{no}/solution` 依類題文字請 agent 講解，寫一筆 `agent_call`（`kind="solve_practice"`）；步驟不落地，重播就看那筆紀錄。練習紀錄與驗收在同一支 router：`GET /api/practice-sets` 依 `created_at` 倒序回練習組（`limit` 預設 50、上限 200），內嵌 items（不含步驟）；`POST /api/practice-sets/{id}/items/{no}/accept` toggle `practice_item.accepted_at`（驗收＝家長核對通過，見 [ADR 0011](adr/0011-練習驗收.md)）。
 9. `POST /api/categories/merge` 把來源大分類的題型與題目併到目標；同名題型合併，目標已有卡時保留目標的卡，來源大分類刪除。
 10. `DELETE /api/problems/{id}` 刪除題目、`solution_step` 與 `data/images/` 的照片，寫 `app_log`；題型、大分類與題型卡保留，0 題的題型與大分類照現況從題庫隱藏。
 11. `PATCH /api/categories/{id}` 改大分類名稱；只動 `problem_type.name`，撞名回 409 `category_name_taken`，寫 `app_log` `category_renamed`。
 12. `POST /api/patterns/{id}/move` 把題型搬到另一個大分類；`pattern.category_id`、`problem.type_id`、`practice_set.type_id` 一起改，目標已有同名題型時合併（目標有卡優先），寫 `app_log` `pattern_moved`。
 13. 題目層的「改題型」沿用 `PATCH /api/problems/{id}/pattern`，只換 `pattern_id` 與 `type_id`；舊題型的卡複製規則不變。
+14. `GET /api/export?category_id=`（或 `?pattern_id=`）把一個大分類／題型組成分享包：只帶有題目的題型，題型卡與思考層壞掉就當成沒有，回 `application/json` 加 `Content-Disposition: attachment`；不寫 `app_log`。
+15. `POST /api/import` 讀分享包（上限 8 MB）→ `bundle.parse_bundle` 驗證 `format`／`format_version`／欄位 → `bundle.to_import_payload` 轉純資料 → `db.import_bundle` 單一 transaction 寫入（同名合併、卡既有優先、`problem_text` 相同跳過、`image_path` 空字串）→ 回摘要並寫 `app_log` `bundle_imported`。
+16. `POST /api/speech` 收到一拍的觀念說明 → `speech.service.synthesize` 查記憶體快取，沒命中就轉 `TTS_BASE_URL/v1/audio/speech`（OpenAI 相容 JSON）→ 回音訊位元組（content-type 照服務回傳轉發）；服務連不到回 503 `tts_unavailable`、回非音訊回 502 `tts_error`，都寫 `app_log` `tts_failed`。`GET /api/speech/available` 查 TTS 的 `/health`（結果快取 60 秒），前端據此決定畫不畫「聽」與「全部念」。
+17. `POST /api/categories` body `{name}` 建立空主題（命名卡「＋ 新增主題」用）；同名回 409 `category_name_taken`，成功寫 `app_log` `category_created`。
 
 ## 開發指令
 

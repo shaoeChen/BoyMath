@@ -49,6 +49,7 @@
 | 23 | KaTeX 渲染一律帶 `throwOnError: false`，數學式壞掉不能讓整個區塊消失。 | 人工 review |
 | 24 | 互動元素的最小點擊區 44×44 px，且要有可見的 focus 樣式。 | 人工 review |
 | 25 | 動畫要支援 `prefers-reduced-motion`。 | 人工 review |
+| 29 | 題目、答案、提示、破題句、思考問答與步驟文字可能含 `^` 次方：這些欄位用 `renderRichText`／`appendRichText`，答案走 `renderMath`，不得直接 `textContent`（見 [spec 0017](specs/0017-次方記法顯示修正.md)）。 | 人工 review |
 
 ## 測試
 

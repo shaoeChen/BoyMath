@@ -305,6 +305,76 @@ def test_merge_categories_keeps_target_guide(conn):
     assert patterns[0]["guide_json"] == '{"recognize": "目標"}'
 
 
+def test_merge_patterns_moves_problems_and_practice_sets(conn):
+    category_id = db.upsert_category(conn, "指數")
+    source = db.upsert_pattern(conn, category_id, "同指數冪的比值（先約分再乘方）")
+    target = db.upsert_pattern(conn, category_id, "同指數冪相除（先約底數再乘方）")
+    problem_id = db.create_problem(
+        conn,
+        image_path="data/images/a.png",
+        problem_text="計算 98^10 ÷ 49^10",
+        answer="1024",
+        category_id=category_id,
+        pattern_id=source,
+        steps=[(1, "先把 98 拆成 2×49", None, "約掉 49")],
+    )
+    set_id = db.create_practice_set(
+        conn,
+        pattern_id=source,
+        category_id=category_id,
+        items=[(1, "計算 100^5 ÷ 2^5", None, "50^5")],
+    )
+
+    db.merge_patterns(conn, source, target)
+
+    assert db.get_pattern(conn, source) is None
+    problem = db.get_problem(conn, problem_id)
+    assert problem is not None
+    assert problem["pattern_name"] == "同指數冪相除（先約底數再乘方）"
+    practice = db.get_practice_set(conn, set_id)
+    assert practice is not None
+    assert practice["pattern_id"] == target
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_merge_patterns_adopts_source_guide_when_target_has_none(conn):
+    category_id = db.upsert_category(conn, "指數")
+    source = db.upsert_pattern(conn, category_id, "來源題型")
+    target = db.upsert_pattern(conn, category_id, "目標題型")
+    db.set_pattern_guide(conn, source, '{"recognize": "來源"}')
+
+    db.merge_patterns(conn, source, target)
+
+    row = db.get_pattern(conn, target)
+    assert row is not None
+    assert row["guide_json"] == '{"recognize": "來源"}'
+
+
+def test_merge_patterns_keeps_target_guide(conn):
+    category_id = db.upsert_category(conn, "指數")
+    source = db.upsert_pattern(conn, category_id, "來源題型")
+    target = db.upsert_pattern(conn, category_id, "目標題型")
+    db.set_pattern_guide(conn, source, '{"recognize": "來源"}')
+    db.set_pattern_guide(conn, target, '{"recognize": "目標"}')
+
+    db.merge_patterns(conn, source, target)
+
+    row = db.get_pattern(conn, target)
+    assert row is not None
+    assert row["guide_json"] == '{"recognize": "目標"}'
+
+
+def test_merge_patterns_allows_empty_source(conn):
+    category_id = db.upsert_category(conn, "指數")
+    source = db.upsert_pattern(conn, category_id, "空的來源題型")
+    target = db.upsert_pattern(conn, category_id, "目標題型")
+
+    db.merge_patterns(conn, source, target)
+
+    assert db.get_pattern(conn, source) is None
+    assert db.get_pattern(conn, target) is not None
+
+
 def test_create_practice_set_stores_pattern(conn):
     category_id = db.upsert_category(conn, "因數與倍數")
     pattern_id = db.upsert_pattern(conn, category_id, "最大公因數")
@@ -357,6 +427,145 @@ def test_get_practice_item_returns_none_for_unknown_number(conn):
     )
 
     assert db.get_practice_item(conn, set_id, 9) is None
+
+
+def _seed_practice(conn, *, pattern_name="最大公因數", category_name="因數與倍數", count=2):
+    """建立一個大分類、題型與一組類題，回傳 (category_id, pattern_id, set_id)。"""
+    category_id = db.upsert_category(conn, category_name)
+    pattern_id = db.upsert_pattern(conn, category_id, pattern_name)
+    set_id = db.create_practice_set(
+        conn,
+        pattern_id=pattern_id,
+        category_id=category_id,
+        items=[(no, f"第 {no} 題", None, str(no)) for no in range(1, count + 1)],
+    )
+    return category_id, pattern_id, set_id
+
+
+def test_toggle_practice_item_accept_writes_and_clears(conn):
+    _, _, set_id = _seed_practice(conn)
+
+    accepted = db.toggle_practice_item_accept(conn, set_id, 1)
+    assert accepted is not None
+    assert accepted["item_no"] == 1
+    assert accepted["accepted_at"] is not None
+
+    cleared = db.toggle_practice_item_accept(conn, set_id, 1)
+    assert cleared is not None
+    assert cleared["accepted_at"] is None
+
+
+def test_toggle_practice_item_accept_returns_none_for_unknown(conn):
+    _, _, set_id = _seed_practice(conn)
+
+    assert db.toggle_practice_item_accept(conn, set_id, 9) is None
+    assert db.toggle_practice_item_accept(conn, 999, 1) is None
+
+
+def test_list_practice_sets_is_newest_first_with_names_and_limit(conn):
+    category_id = db.upsert_category(conn, "因數與倍數")
+    pattern_id = db.upsert_pattern(conn, category_id, "最大公因數")
+    first = db.create_practice_set(
+        conn, pattern_id=pattern_id, category_id=category_id, items=[(1, "第一組", None, "1")]
+    )
+    second = db.create_practice_set(
+        conn, pattern_id=pattern_id, category_id=category_id, items=[(1, "第二組", None, "2")]
+    )
+
+    rows = db.list_practice_sets(conn)
+    limited = db.list_practice_sets(conn, limit=1)
+
+    assert [row["id"] for row in rows] == [second, first]
+    assert rows[0]["pattern_name"] == "最大公因數"
+    assert rows[0]["category_name"] == "因數與倍數"
+    assert rows[0]["created_at"] is not None
+    assert len(limited) == 1
+
+
+def test_list_practice_items_for_sets_includes_accepted_state(conn):
+    _, _, set_id = _seed_practice(conn, count=3)
+    db.toggle_practice_item_accept(conn, set_id, 2)
+
+    items = db.list_practice_items_for_sets(conn, [set_id])
+
+    assert [item["item_no"] for item in items] == [1, 2, 3]
+    assert [item["accepted_at"] is not None for item in items] == [False, True, False]
+    assert db.list_practice_items_for_sets(conn, []) == []
+
+
+def test_init_db_adds_accepted_at_to_old_database(tmp_path):
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)
+    old.executescript(
+        """
+        CREATE TABLE problem_type (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL UNIQUE,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE practice_set (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          type_id INTEGER NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE practice_item (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          practice_set_id INTEGER NOT NULL,
+          item_no INTEGER NOT NULL,
+          problem_text TEXT NOT NULL,
+          tip TEXT,
+          answer TEXT
+        );
+        INSERT INTO problem_type (name, created_at, updated_at)
+          VALUES ('因數與倍數', '2026-11-25T00:00:00+00:00', '2026-11-25T00:00:00+00:00');
+        INSERT INTO practice_set (type_id, created_at)
+          VALUES (1, '2026-11-25T00:00:00+00:00');
+        INSERT INTO practice_item (practice_set_id, item_no, problem_text, tip, answer)
+          VALUES (1, 1, '求 24 與 36 的最大公因數', NULL, '12');
+        """
+    )
+    old.commit()
+    old.close()
+
+    conn = db.connect(path)
+    try:
+        db.init_db(conn)
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(practice_item)")}
+        item = conn.execute(
+            "SELECT problem_text, accepted_at FROM practice_item WHERE id = 1"
+        ).fetchone()
+    finally:
+        conn.close()
+
+    assert "accepted_at" in columns
+    assert item is not None
+    assert item["problem_text"] == "求 24 與 36 的最大公因數"
+    assert item["accepted_at"] is None
+
+
+def test_pattern_stats_include_acceptance(conn):
+    _, pattern_id, set_id = _seed_practice(conn, count=3)
+    db.toggle_practice_item_accept(conn, set_id, 1)
+    db.toggle_practice_item_accept(conn, set_id, 1)
+    db.toggle_practice_item_accept(conn, set_id, 2)
+
+    stats = db.get_pattern_stats(conn, pattern_id)
+
+    assert stats["accepted_count"] == 1
+    assert stats["last_accepted_at"] is not None
+
+
+def test_list_patterns_includes_acceptance_columns(conn):
+    _, pattern_id, set_id = _seed_practice(conn)
+    db.toggle_practice_item_accept(conn, set_id, 1)
+
+    rows = db.list_patterns(conn, include_empty=True)
+
+    assert len(rows) == 1
+    assert rows[0]["id"] == pattern_id
+    assert rows[0]["accepted_count"] == 1
+    assert rows[0]["last_accepted_at"] is not None
 
 
 def test_write_agent_call_records_failure(conn):

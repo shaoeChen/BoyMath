@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from app import db
 from app.deps import get_db
 from app.schema import (
+    CategoryCreate,
     CategoryDetail,
     CategorySummary,
     MergeCategoriesRequest,
@@ -27,8 +28,10 @@ DbConn = Annotated[sqlite3.Connection, Depends(get_db)]
 
 
 @router.get("", response_model=list[CategorySummary])
-def list_categories(conn: DbConn, q: str = "") -> list[CategorySummary]:
-    """列出至少有一題的大分類，可依名稱片段查詢。"""
+def list_categories(
+    conn: DbConn, q: str = "", include_empty: bool = False
+) -> list[CategorySummary]:
+    """列出大分類；預設只回至少有一題的，命名卡可要求含空分類。"""
     return [
         CategorySummary(
             id=row["id"],
@@ -36,9 +39,30 @@ def list_categories(conn: DbConn, q: str = "") -> list[CategorySummary]:
             pattern_count=row["pattern_count"],
             problem_count=row["problem_count"],
         )
-        for row in db.list_categories(conn, q)
-        if row["problem_count"] > 0
+        for row in db.list_categories(conn, q, include_empty=include_empty)
     ]
+
+
+@router.post("", response_model=CategorySummary, status_code=201)
+def create_category(payload: CategoryCreate, conn: DbConn) -> CategorySummary:
+    """建立空的大分類；名稱不能跟現有的重複。"""
+    try:
+        category_id = db.create_category(conn, payload.name)
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=409, detail={"reason": "category_name_taken"}) from exc
+
+    db.write_log(
+        conn,
+        level="info",
+        event="category_created",
+        detail=f"{category_id}:{payload.name}",
+    )
+    return CategorySummary(
+        id=category_id,
+        name=payload.name,
+        pattern_count=0,
+        problem_count=0,
+    )
 
 
 @router.get("/{category_id}", response_model=CategoryDetail)

@@ -86,8 +86,9 @@ spec 必須包含：
 
 ## 7. 語言
 
-- 所有文件以正體中文書寫。
-- 程式碼的識別名稱使用英文，並在 `GLOSSARY.md` 列出中英對照。
+- `docs/` 內的文件以正體中文書寫。
+- 對外門面以英文書寫：`README.md`、`CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`、issue／PR 模板、`CHANGELOG.md`。`README.zh-TW.md` 提供正體中文版，與英文版同步更新（見 [ADR 0012](adr/0012-開源授權與語言.md)）。
+- 程式碼的識別名稱使用英文，並在 `GLOSSARY.md` 列出中英對照；介面文字維持正體中文。
 
 ## 8. 每輪對話結束前
 

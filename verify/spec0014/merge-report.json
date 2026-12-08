@@ -1,0 +1,128 @@
+{
+  "backup": "D:\\python\\BoyMath\\data\\backups\\boymath-pre-0014-20261206-072421.db",
+  "before": {
+    "categories": [
+      {
+        "name": "分數四則運算",
+        "patterns": 1,
+        "problems": 1,
+        "visible": 1
+      },
+      {
+        "name": "分數四則運算（分數素養題）",
+        "patterns": 1,
+        "problems": 0,
+        "visible": 0
+      },
+      {
+        "name": "因數與倍數",
+        "patterns": 3,
+        "problems": 1,
+        "visible": 1
+      },
+      {
+        "name": "指數律",
+        "patterns": 4,
+        "problems": 3,
+        "visible": 3
+      },
+      {
+        "name": "指數律與科學記號",
+        "patterns": 4,
+        "problems": 3,
+        "visible": 3
+      },
+      {
+        "name": "指數律（冪的運算）",
+        "patterns": 1,
+        "problems": 1,
+        "visible": 1
+      },
+      {
+        "name": "指數律（次方運算）",
+        "patterns": 1,
+        "problems": 2,
+        "visible": 1
+      },
+      {
+        "name": "指數與指數律",
+        "patterns": 1,
+        "problems": 1,
+        "visible": 1
+      },
+      {
+        "name": "指數與科學記號",
+        "patterns": 3,
+        "problems": 3,
+        "visible": 3
+      },
+      {
+        "name": "指數（冪的運算）",
+        "patterns": 1,
+        "problems": 2,
+        "visible": 1
+      },
+      {
+        "name": "最大公因數",
+        "patterns": 0,
+        "problems": 0,
+        "visible": 0
+      },
+      {
+        "name": "最大公因數與最小公倍數",
+        "patterns": 2,
+        "problems": 1,
+        "visible": 1
+      },
+      {
+        "name": "科學記號",
+        "patterns": 2,
+        "problems": 2,
+        "visible": 2
+      }
+    ],
+    "totals": {
+      "problem_type": 13,
+      "pattern": 24,
+      "problem": 20,
+      "practice_set": 11,
+      "practice_item": 49
+    }
+  },
+  "after": {
+    "categories": [
+      {
+        "name": "分數四則運算",
+        "patterns": 2,
+        "problems": 1,
+        "visible": 1
+      },
+      {
+        "name": "因數與倍數",
+        "patterns": 5,
+        "problems": 2,
+        "visible": 2
+      },
+      {
+        "name": "指數",
+        "patterns": 15,
+        "problems": 15,
+        "visible": 13
+      },
+      {
+        "name": "科學記號",
+        "patterns": 2,
+        "problems": 2,
+        "visible": 2
+      }
+    ],
+    "totals": {
+      "problem_type": 4,
+      "pattern": 24,
+      "problem": 20,
+      "practice_set": 11,
+      "practice_item": 49
+    }
+  },
+  "foreign_key_check": []
+}
