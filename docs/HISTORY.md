@@ -258,6 +258,7 @@
 ## spec 0011：區網平板使用（原生相機）
 
 - 完成日期：2026-11-25
+- 驗收：2026-12-01 使用者驗收通過，結案
 - 來源：[spec 0011：區網平板使用（原生相機）](specs/0011-區網平板使用.md)
 - 相關決策：[ADR 0007：區網以 HTTP 提供，拍照走原生相機](adr/0007-區網以HTTP提供拍照走原生相機.md)
 
@@ -279,7 +280,7 @@
 - 回歸：`verify/capture_flow.py`（spec 0007）、`verify/library_flow.py`（spec 0008）全過。
 - 測試 150 個全過；`ruff check .` 與 `ruff format --check .` 全過。
 - 截圖：`verify/spec0011/`；驗證腳本：`verify/lan_flow.py`、`verify/serve_0011.py`。
-- 實機：服務跑在 `http://192.168.1.243:8001`，手機連線成功（2026-11-25 使用者回報）；平板的完整拍題流程仍待實機確認。
+- 實機：服務跑在 `http://192.168.1.243:8001`，手機連線成功（2026-11-25 使用者回報）；平板驗收採使用者實機判斷（平板與手機的差異只在相機行為，見 spec §7），2026-12-01 驗收通過結案。
 
 ### 已知限制（記錄供日後參考）
 
@@ -287,3 +288,201 @@
 - 平板切到別的 App 會斷請求，但題目仍會建立；只能靠文案提示到題庫找。
 - 沒有認證：同網段任何裝置知道網址就能讀寫題庫。
 - 沒有 mDNS 名稱；換 Wi-Fi 或 IP 變動要重打網址。
+
+## spec 0012：分享包（匯出與匯入）
+
+- 完成日期：2026-12-01
+- 驗收：2026-12-01 使用者驗收通過，結案
+- 來源：[spec 0012：分享包](specs/0012-分享包.md)
+- 相關決策：[ADR 0008：分享包的格式與匯入合併](adr/0008-分享包格式與匯入合併.md)
+
+### 內容摘要
+
+- 分享包是單一 JSON（ormat: boymath-bundle、ormat_version: 1），只帶文字：大分類 → 題型（含題型卡）→ 題目（思考層、解題步驟）；不帶 id、照片、練習組與 gent_call。
+- GET /api/export?category_id= 或 ?pattern_id= 下載；中文檔名走 RFC 5987，另附 ASCII fallback。
+- POST /api/import（multipart ile，上限 MAX_BUNDLE_BYTES 8 MB）：同名大分類與題型合併、題型卡目標有卡就保留目標的、同題型下 problem_text 相同就跳過；db.import_bundle 只有一個 transaction，失敗整包回滾。
+- 沒有照片的題目用 problem.image_path = ""（config.NO_IMAGE）；images.delete_image 對空字串直接 return，不改 NOT NULL、不重建資料表。
+- 前端：大分類詳細頁與題型列的「分享」、題庫的「匯入分享包」；匯入前一個 confirm，成功後 toast 摘要（新增／跳過題數）。
+
+### 最終驗證
+
+- pytest 新增 20 個（	ests/test_bundles.py），共 170 個全過；
+uff check .、
+uff format --check . 全過。
+- erify/bundle_flow.py（Playwright＋FakeSolver，1440 px／390 px）：大分類下載檔名帶中文、內容無 id 與圖片欄位；題型下載只含該題型；匯入後 toast「新增 1 個題型、2 題」、題庫多 2 題；同一包再匯入顯示「沒有新題目」且題數不變；壞檔顯示「這個檔案不是分享包」；390 px 沒有橫向溢出，console 沒有 error。
+- 截圖：erify/spec0012/。
+
+### 已知限制（記錄供日後參考）
+
+- 匯入的題目沒有原始照片，只能自己重拍；分享包不能拿來重解同一題。
+- 匯入沒有批次復原，只能逐題刪；只有選檔後的 confirm 擋手滑。
+- 同名一律併入，不能建立另一個同名大分類／題型；文字相同就跳過，無法保留「同題不同解」的第二份。
+- 只支援 ormat_version: 1；加照片要 v2 換容器（zip），v1 檔案仍要能讀。
+
+## spec 0013：朗讀（TTS 念解題步驟）
+
+- 完成日期：2026-12-01
+- 驗收：2026-12-01 使用者驗收通過，結案
+- 來源：[spec 0013：朗讀](specs/0013-朗讀.md)
+- 相關決策：無新增 ADR。TTS 服務（Docker 的 Kokoro）只綁 `127.0.0.1`，走後端代理是由綁定方式決定的。
+
+### 內容摘要
+
+- 朗讀 = TTS 念每拍的觀念說明（`say`）；不念數學式與「為什麼」。拍題結果頁每拍有「聽」、步驟上方有「全部念」；類題的解題過程也有「全部念」（未出講解時先出再念）。
+- 後端代理：`POST /api/speech`（文字 → 音訊，content-type 照 TTS 回傳轉發、記憶體快取 200 筆）、`GET /api/speech/available`（健康檢查快取 60 秒）；失敗 503 `tts_unavailable`／502 `tts_error`，寫 `app_log` `tts_failed`。
+- 新增 `app/speech.py`（客戶端＋快取）、`app/routers/speech.py`、`SpeechRequest`／`SpeechAvailable`；env 加 `TTS_BASE_URL`、`TTS_VOICE`（預設 `zf_xiaoxiao`），沒設就隱藏所有朗讀按鈕。
+- 前端共用一個 `<audio>`；「全部念」播第 N 拍時預抓第 N＋1 拍，「停」用 token 失效＋waiters 打斷整隊；TTS 沒開時按鈕不畫、主流程照常。
+- 題庫題目詳細頁與類題共用同一個步驟渲染器（`renderStepList`），所以「聽」也一併出現在題庫看題時。
+
+### 最終驗證
+
+- pytest 新增 9 個（`tests/test_speech.py`，假 TTS 用 ThreadingHTTPServer 真的聽在 127.0.0.1），共 179 個全過；`ruff check .` 與 `ruff format --check .` 全過。
+- `verify/tts_flow.py`（Playwright＋`verify/serve_0013.py` 內建假 TTS）：單拍「聽」中途可停、「全部念」依序念且中途「停」後不再繼續抓、類題「全部念」先出講解再念、390 px 不溢出、TTS 沒開（`--no-tts` 實例）按鈕不畫且拍題流程照常；console 無 error。截圖在 `verify/spec0013/`。
+- 回歸：`verify/capture_flow.py`（spec 0007 拍題流程）全過。
+- 真實 Kokoro（`127.0.0.1:8880`，Docker）冒煙：`available=true`，真實拍題的 `say` 回 `audio/mpeg` 約 101 KB（2026-12-01）。
+
+### 已知限制（記錄供日後參考）
+
+- CPU 版 TTS 每句約 1～2 秒生成；「全部念」有預抓，但拍與拍之間仍有短暫間隙。
+- 音訊快取只在記憶體，重啟後重新生成。
+- 全域一個語色（env 決定），不能每台裝置或每個小孩不同。
+- 不念題目思考與題型卡；STT 語音輸入記回 `IDEAS.md`（本機已有 Qwen3-ASR 服務，注意平板拿不到瀏覽器麥克風）。
+
+## spec 0014：考前複習選題與出題紀錄
+
+- 完成日期：2026-12-06
+- 驗收：2026-12-06 使用者驗收通過（「功能正常，可以結案」；原核准「依你建議了，功能等合我的需求就可以」）
+- 來源：[spec 0014：考前複習選題與出題紀錄](specs/0014-考前複習選題與出題紀錄.md)
+- 相關決策：[ADR 0009：大分類由使用者定義](adr/0009-大分類由使用者定義.md)
+
+### 內容摘要
+
+- 複習面板改成 A 版型：主題 tabs（分數四則運算／因數與倍數／指數／科學記號）→ 搜尋（可跨主題）／排序（最近出題、最久沒出題、名稱）→ compact 題型列；每列顯示題數、出題次數、上次時間、今天次數。底部固定動作列，選題後才可按「出 N 題」；手機選完收成結果頁，按「換題型」回選題。
+- 出題次數以 `practice_set` 即時聚合（`practice_set_count`、`last_generated_at`、`generated_today_count`），不新增計數表或欄位；`practice_set` 是既有事實來源。
+- 13→4 主題合併：24「指數律」改名「指數」並併入 16、18、20、26、38、46；2「因數與倍數」併入 1、8；6「分數四則運算」併入 3；22「科學記號」不動。合併後 4 個大分類、18 個有題目題型、24 個題型、20 題、11 練習組、49 練習題；合併前備份 `data/backups/boymath-pre-0014-20261206-072421.db`。
+- 新增 `app/topics.py`：`normalize`、alias、精確／正規化／唯一模糊（ratio>=0.62）收斂；`resolve_category` 對不到進「其他」，`resolve_pattern` 只做精確／正規化重用，不做模糊合併。`POST /api/problems`、`PATCH /api/problems/{id}/pattern` 都走 resolve。
+- 命名卡改成大分類 select＋題型 datalist／chips；同名顯示「使用既有」並送 `pattern_id`，新名送名稱；可當場「＋ 新增主題」（`POST /api/categories`）。移除原本只取前 6 個題型的 chips。
+- `PatternSummary` 加三個統計欄位；`GET /api/patterns` 加 `include_empty`／`category_id`；`GET /api/categories` 加 `include_empty`，並新增 `POST /api/categories`。沒有新增 `sort_order`，排序固定用名稱 `localeCompare('zh-Hant')`；沒有新增課本目錄／chapter 表。
+
+### 最終驗證
+
+- `uv run pytest -q`：197 passed、1 warning（Starlette/httpx deprecation）；`ruff check .`、`ruff format --check .` 全過（71 files）。新增 `test_ui_assets_bypass_browser_cache`：`index.html` 的 CSS／JS 有版本查詢，`/`、`/app.css`、`/app.js` 回 `no-store`。
+- 修正別台裝置快取舊 `app.css` 導致複習面板沒樣式：`index.html` 的 `/app.css`、`/app.js` 加 `?v=20261206-2`，並由 `app/main.py` 的 `no_cache_ui` middleware 對 HTML／CSS／JS 加 `Cache-Control: no-cache, no-store, must-revalidate`。
+- `verify/spec0014/flow.py`（Playwright＋FakeSolver，1440×1000／390×844）：11 個合併前主題 tabs、預設指數律 3 列、出 5 題、計數更新、搜尋 8 個跨主題、排序、切主題、手機 pick／result、命名卡既有／新建／新增主題／實際存檔；console 無 error；截圖在 `verify/spec0014/01`～`14`。
+- 合併後 `verify/spec0014/post_merge.py`：API 4 個大分類、18 個題型、預設指數 13 列、4 tabs、出 5 題；`post-merge-report.json` errors 空；截圖 `15`、`16`。另以 Playwright 實測命名卡「＋ 新增主題」建立成功（截圖 `17`）。
+- 合併前後 `PRAGMA foreign_key_check` 空；`practice_set` 11 與 `practice_item` 49 不變。
+
+### 已知限制
+
+- 主題模糊比對只收斂到既有主題，對不到一律進「其他」；不會自動建立新主題，新主題要使用者按「＋ 新增」。
+- 合併不可逆，只能靠備份回復；這次備份檔是 `data/backups/boymath-pre-0014-20261206-072421.db`。
+- 近義題型（例如「指數律（冪的運算）」與「指數律（次方運算）」）這一輪不合併，留給下一輪。（後由 [spec 0015](specs/0015-題型收斂.md) 處理。）
+- 複習 UI 驗收用 FakeSolver，沒有在測試中呼叫真實 agent；真實出題品質仍由日常使用驗收。
+
+## spec 0015：題型收斂（指數）與題型合併
+
+- 完成日期：2026-12-06
+- 來源：[spec 0015：題型收斂](specs/0015-題型收斂.md)
+- 相關決策：[ADR 0010：題型合併](adr/0010-題型合併.md)
+
+### 內容摘要
+
+- 新增 `POST /api/patterns/merge`（body `{source_id, target_id}`）：同一個大分類底下的兩個題型合併，題目與練習組一起搬到目標、來源題型刪除；同一個 id 回 400 `same_pattern`、找不到回 404 `pattern_not_found`、跨大分類回 400 `cross_category`（跨類要先用既有 `move`）；題型卡規則同 [ADR 0005](adr/0005-大分類合併.md)（目標有卡保留目標的、無卡才採用來源的）；成功寫 `app_log` `patterns_merged`。
+- 一次性收斂腳本 `scripts/converge_patterns_0015.py`（停機執行、先備份、前置檢查失敗即中止）：「指數」15 個題型收斂成 7 個——id=29 改名「同底數冪化簡」←25、41；id=15「同指數冪相除（先約底數再乘方）」不改名←13、21（空）；id=33 改名「異底化同底（質因數分解）」←37、23（空）、31；id=17 改名「指數成長應用問題」←43；id=27、35、39 不动。刪除近似重複題目 id=11（98^10/49^10，留 id=15 的 98^10÷49^10）與照片 `data/images/2aae3b9463264ad6b1821edb5ab556ac.png`。
+- 收斂前備份 `data/backups/boymath-pre-0015-20261206-112829.db`；收斂後指數 7 個題型、14 題；`practice_set` 11 筆、`practice_item` 49 筆不變；`PRAGMA foreign_key_check` 空。
+- `GLOSSARY.md` 新增動作詞「題型合併 pattern_merge」。
+
+### 最終驗證
+
+- `uv run pytest -q`：206 passed（新增 `test_db` 4 個、`test_api` 5 個）；`ruff check .`、`ruff format --check .` 全過（74 files）。
+- 收斂腳本實際執行：輸出收斂前 15 題型／收斂後 7 題型、8 次合併、3 次改名、刪除題目 id=11、外鍵檢查空、練習組計數不變；服務重啟後 `/api/health` ok、`/api/patterns?category_id=24` 回 7 個題型、merge 端點冒煙測試回 400 `same_pattern`。
+
+### 已知限制（記錄供日後參考）
+
+- 合併與收斂不可逆，只能靠備份回復；這次備份檔是 `data/backups/boymath-pre-0015-20261206-112829.db`。
+- 沒有合併入口 UI（本輪只出 API）；前端「題型合併」選單另案。
+- 收斂只處理「指數」；其他大分類的近義題型與 agent prompt 防發散另案。
+- 合併後題型卡沒有重新生成；沿用目標原本（或來源）的卡，內容可能只描述原題型的一部分。
+
+## spec 0016：拍題命名防發散（沿用既有題型名稱）
+
+- 完成日期：2026-12-06
+- 來源：[spec 0016](specs/0016-拍題命名防發散.md)（`IDEAS.md`「agent prompt 防發散」項；承接 spec 0015 §6）
+- 相關決策：[ADR 0009：大分類由使用者定義](adr/0009-大分類由使用者定義.md)（resolve 不做模糊自動合併；本 spec 不改動此決定）
+
+### 內容摘要
+
+- `app/agent/prompts.py` 的 `SOLVE_PROMPT` 從常數改成 `solve_prompt(known)`：題庫非空時注入「題庫既有的大分類與題型」清單（每大分類一行、題型以 `、` 相連、無題型的大分類只列名稱，含「其他」與空大分類）與「照抄既有名稱」規則；清單為空時回傳與原 `SOLVE_PROMPT` 逐字相同的 prompt（測試以黃金字串釘住輸出契約）。
+- `Solver`／`FakeSolver`／`PiSolver` 的 `solve` 加必選參數 `known: Sequence[tuple[str, Sequence[str]]]`；`PiSolver` 組一次訊息，重試訊息沿用同一條（清單隨之保留）。
+- `app/topics.py` 新增 `known_categories(conn)`：所有大分類連同各分類題型名稱、依名稱排序；`app/routers/problems.py` 的 `create_problem` 在 solve 前讀取並當第三參數傳入。
+- API 無變更；`agent_call` 的 prompt placeholder 不變；其他 prompt（出類題、題型卡、講解類題）不變。
+- `docs/STRUCTURE.md` 資料流第 1 步補 `topics.known_categories` 讀取清單。
+
+### 最終驗證
+
+- `uv run pytest -q`：213 passed（新增 `test_topics` 2 個、`test_pi_solver` 4 個、`test_api` 1 個）；`ruff check .`、`ruff format --check .` 全過。
+- 逐條對照 spec §5：prompt 含全部既有名稱與照抄規則；空清單時與原 prompt 逐字相同；拍題端點帶入清單（記錄參數的 solver 斷言）；`resolve_pattern` 重用迴歸通過；其他 prompt 不變。
+
+### 已知限制（記錄供日後參考）
+
+- prompt 層防發散靠 agent 自願遵守，無法強制；名稱對不上時 `resolve_pattern` 仍會建新題型（ADR 0009 不允許模糊自動合併）。
+- 清單無截斷或快取（目前題庫規模遠不到門檻；MVP 原則）。
+- `agent_call` 仍記錄 placeholder，未記錄實際完整 prompt。
+
+## spec 0017：次方記法（`^`）顯示修正
+
+- 完成日期：2026-12-06
+- 來源：[spec 0017](specs/0017-次方記法顯示修正.md)（使用者回報：生成同底數冪化簡類題時題目沒渲染，例 `x^7 × x^4 ÷ x^5`）
+- 相關決策：無新 ADR（前端顯示層、可逆、不動資料）
+
+### 內容摘要
+
+- `app/static/app.js` 新增 `appendRichText(node, text)`／`renderRichText(node, text)`：把 `^` 記法排成 `<sup>`，支援 `x^7`、`y^17`、`10^{15}`、`10^-3`、`a^n`、`2^(n+1)`；`^` 後面接不到這些形式時原樣輸出（`a ^ b` 不當次方）。
+- `renderMath` 改成「含反斜線走 KaTeX、否則走 `appendRichText`」；走 KaTeX 前先把 `^` 後兩位以上數字補成大括號（`y^17` → `y^{17}`、`2^555` → `2^{555}`），避免 TeX 只吃一個 token 排成 y¹7。
+- 套用欄位：拍題題目文字、題庫題目卡（題目、破題句、先想一想的問與答）、解題步驟 `say` 與 `why`、類題卡（題目、提示）、三處答案（`renderMath`）。
+- 排版方式選文字節點＋`<sup>`，不是整段丟 KaTeX：題目是中文混算式，KaTeX 不支援中文、字體也會從黑體變數學體。
+- `app/static/index.html` 的 `app.js`／`app.css` 版本字串跳到 `20261206-3`，既有瀏覽器不用清快取。
+- 資料庫沒改：歷史題目與類題（`9.46×10^15`、`2^555`、`3^28` 等）一併由顯示層修正。
+- `docs/CODING_STANDARDS.md` 新增前端規則 29（這些欄位用 `renderRichText`／`renderMath`，不直接 `textContent`）；`docs/TECHSTACKS.md` 補 `verify/math_text_flow.py`＋`verify/serve_0017.py`。
+
+### 最終驗證
+
+- 實機（127.0.0.1:8001、真實 `data/boymath.db`）：
+  - 類題組 13 五題全部上標：`化簡：x^7 × x^4 ÷ x^5`、`(y^3)^5 × y^2`、`(-3)^5 × (-3)^4 ÷ (-3)^6`、`(a^4)^2 × a^3 ÷ a^6`、`(2^2)^3 × 2 ÷ 2^5`；答案 `x^6`／`y^17`／`a^5` 也是上標，畫面不再出現 `^`。
+  - 題庫「指數／同底數冪化簡」「科學記號」的真實題目卡（`9.46×10^15`、`2^555`、`23^4` 等）全部上標；同一頁 60 個 KaTeX 算式照舊。
+  - 拍題面板的題目文字、先想一想問答、破題句上標正常。
+- `verify/math_text_flow.py`（本輪新增）：8 種記法與畫面檢查全過（21 個上標、2 個 KaTeX 算式、無 console error），截圖 `verify/14-math-text.png`。
+- `uv run pytest -q`：213 passed（本輪無後端改動）；`ruff check .`、`ruff format --check .` 全過。
+
+### 已知限制（記錄供日後參考）
+
+- 只認 `^` 記法；下標（`_`）、Markdown、`[]` 不支援。`^` 與次方之間有空白（`a ^ b`）時不當次方。
+- 題型卡文字與朗讀內容沒套用：題型卡照契約當純文字，TTS 仍念 `say` 原文（含 `^` 的 `say` 會念出「caret」或直接念符號，尚未處理）。
+- 沒改 agent prompt：模型照舊寫 `^`，排版交給前端；若日後要改輸出記法，另案。
+
+## spec 0018：練習紀錄與驗收
+
+- 完成日期：2026-12-06
+- 來源：[spec 0018](specs/0018-練習紀錄與驗收.md)（IDEAS「學習進度追蹤」與「練習紀錄」的收斂）
+- 相關決策：[ADR 0011：練習驗收](adr/0011-練習驗收.md)
+
+### 內容摘要
+
+- `practice_item` 加 `accepted_at TEXT`（單態：只記「家長核對通過」；取消＝清空該欄）；`init_db` 以 `_add_column_if_missing` 冪等補欄，舊庫舊資料不動。
+- 新端點：`GET /api/practice-sets`（練習紀錄列表，依 `created_at` 倒序、`limit` 預設 50／上限 200，內嵌 items、不含步驟）；`POST /api/practice-sets/{id}/items/{no}/accept`（toggle，回 `{item_no, accepted_at}`；404 沿用 `set_not_found`／`item_not_found`）。
+- `GET /api/patterns` 附 `accepted_count`、`last_accepted_at`（由 `practice_item.accepted_at` 即時聚合、不另存計數）；題型列 meta 在 `accepted_count > 0` 時顯示「驗收 N · 上次 …」。
+- 考前複習面板 `.practice-grid` 下方新增全寬可收合「練習紀錄」區塊（預設收合）：組卡顯示題型名、大分類·產生時間、「N/M 已驗收」進度；逐題顯示題目、提示、看答案、看解題過程（沿用 `POST .../solution`，步驟只在 session 內快取）；驗收按鈕「OK 驗收」↔「✓ 已驗收 時間」，驗收後重抓 `/api/patterns` 同步題型列。
+- 驗收時間與 `created_at` 同口徑（`utc_now()` 的 UTC ISO）；前端顯示同今天只顯示 `HH:MM`，否則 `M/D HH:MM`。
+- 不寫 `app_log`；不做逐題作答紀錄、錯題本、間隔複習（spec §3 out of scope）。
+- 文件：GLOSSARY 新增「練習紀錄 practice_log」「驗收 accept」，「考前複習」定義改為記錄家長的驗收（ADR 0011 立場改變）；STRUCTURE.md 資料流補兩個新端點與題型統計；IDEAS 移除「學習進度追蹤」「練習紀錄」。
+
+### 最終驗證
+
+- `uv run pytest -q`：226 passed；`ruff check .`、`ruff format --check .` 全過。
+- Playwright 實機（預覽 DB 種兩組練習組，127.0.0.1:8767）：1440×900 與 390×844 各 22 項檢查全數通過、無 console error——預設收合、組卡新到舊、進度 0/2→1/2→0/2、驗收 toggle 與 ✓ 時間、題型列「驗收 N · 上次」同步、看答案、無橫向溢出。
+
+### 已知限制（記錄供日後參考）
+
+- 單態驗收分不清「看過但錯」與「還沒看過」；日後若需雙態，`accepted_at` 欄位可直接擴充。
+- 解題步驟不落地；重播舊題的解題過程需再打一次 agent（僅 session 內快取）。
+

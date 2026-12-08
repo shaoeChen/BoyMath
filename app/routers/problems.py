@@ -8,7 +8,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 
-from app import config, db, images
+from app import config, db, images, topics
 from app.agent.recorder import run_recorded
 from app.agent.service import MissingApiKeyError, PiNotFoundError, Solver, SolverError
 from app.deps import get_db, get_solver
@@ -43,13 +43,14 @@ async def create_problem(
         raise HTTPException(status_code=413, detail={"reason": "image_too_large"})
 
     mime_type = image.content_type or "image/png"
+    known = topics.known_categories(conn)
 
     try:
         solution = await run_recorded(
             conn,
             kind="solve_problem",
             prompt=f"[image {len(content)} bytes, {mime_type}]",
-            call=lambda: solver.solve(content, mime_type),
+            call=lambda: solver.solve(content, mime_type, known),
             to_text=lambda value: value.model_dump_json(),
         )
     except MissingApiKeyError as exc:
@@ -63,8 +64,8 @@ async def create_problem(
         logger.warning("solve failed: %s", exc)
         raise HTTPException(status_code=502, detail={"reason": "agent_failed"}) from exc
 
-    category_id = db.upsert_category(conn, solution.category_name)
-    pattern_id = db.upsert_pattern(conn, category_id, solution.pattern_name)
+    category_id, _ = topics.resolve_category(conn, solution.category_name)
+    pattern_id = topics.resolve_pattern(conn, category_id, solution.pattern_name)
     pattern_row = db.get_pattern(conn, pattern_id)
     assert pattern_row is not None
     guide = parse_pattern_guide(pattern_row["guide_json"])
@@ -90,9 +91,9 @@ async def create_problem(
         problem_text=solution.problem_text,
         final_answer=solution.final_answer,
         category_id=category_id,
-        category_name=solution.category_name,
+        category_name=pattern_row["category_name"],
         pattern_id=pattern_id,
-        pattern_name=solution.pattern_name,
+        pattern_name=pattern_row["name"],
         key_move=solution.key_move,
         questions=solution.questions,
         pattern_guide=guide,
@@ -138,8 +139,8 @@ def set_problem_pattern(
     else:
         assert payload.category_name is not None
         assert payload.pattern_name is not None
-        category_id = db.upsert_category(conn, payload.category_name)
-        pattern_id = db.upsert_pattern(conn, category_id, payload.pattern_name)
+        category_id, _ = topics.resolve_category(conn, payload.category_name)
+        pattern_id = topics.resolve_pattern(conn, category_id, payload.pattern_name)
 
     old_pattern_id = row["pattern_id"]
     db.set_problem_pattern(conn, problem_id, pattern_id, category_id)

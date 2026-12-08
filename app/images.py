@@ -18,5 +18,10 @@ def save_image(content: bytes) -> str:
 
 
 def delete_image(image_path: str) -> None:
-    """刪除題目照片；只認檔名，避免刪到圖片目錄以外的檔案。"""
+    """刪除題目照片；只認檔名，避免刪到圖片目錄以外的檔案。
+
+    匯入的題目沒有照片（`image_path` 是空字串），沒有東西可刪。
+    """
+    if not image_path:
+        return
     (config.IMAGE_DIR / Path(image_path).name).unlink(missing_ok=True)

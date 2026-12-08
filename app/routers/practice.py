@@ -7,7 +7,7 @@ import logging
 import sqlite3
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app import db
 from app.agent.recorder import run_recorded
@@ -15,6 +15,9 @@ from app.agent.service import MissingApiKeyError, PiNotFoundError, Solver, Solve
 from app.deps import get_db, get_solver
 from app.schema import (
     PracticeItem,
+    PracticeItemAcceptResponse,
+    PracticeLogItem,
+    PracticeLogSet,
     PracticeRequest,
     PracticeSetResponse,
     PracticeSolution,
@@ -27,6 +30,38 @@ router = APIRouter(prefix="/api/practice-sets", tags=["practice"])
 
 DbConn = Annotated[sqlite3.Connection, Depends(get_db)]
 SolverDep = Annotated[Solver, Depends(get_solver)]
+
+
+@router.get("", response_model=list[PracticeLogSet])
+def list_practice_sets(
+    conn: DbConn,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> list[PracticeLogSet]:
+    """練習紀錄：列出歷史練習組，新到舊，含每題的驗收狀態。"""
+    rows = db.list_practice_sets(conn, limit=limit)
+    set_ids = [int(row["id"]) for row in rows]
+    items_by_set: dict[int, list[PracticeLogItem]] = {set_id: [] for set_id in set_ids}
+    for item in db.list_practice_items_for_sets(conn, set_ids):
+        items_by_set[int(item["practice_set_id"])].append(
+            PracticeLogItem(
+                item_no=item["item_no"],
+                problem_text=item["problem_text"],
+                tip=item["tip"],
+                answer=item["answer"],
+                accepted_at=item["accepted_at"],
+            )
+        )
+    return [
+        PracticeLogSet(
+            id=row["id"],
+            pattern_id=row["pattern_id"],
+            pattern_name=row["pattern_name"],
+            category_name=row["category_name"],
+            created_at=row["created_at"],
+            items=items_by_set[int(row["id"])],
+        )
+        for row in rows
+    ]
 
 
 @router.post("", response_model=PracticeSetResponse, status_code=201)
@@ -112,3 +147,18 @@ async def solve_practice_item(
         raise HTTPException(status_code=502, detail={"reason": "agent_failed"}) from exc
 
     return PracticeSolution(steps=steps)
+
+
+@router.post("/{set_id}/items/{item_no}/accept", response_model=PracticeItemAcceptResponse)
+def accept_practice_item(
+    set_id: int,
+    item_no: int,
+    conn: DbConn,
+) -> PracticeItemAcceptResponse:
+    """驗收：家長核對紙本後標記通過；再按一次取消（誤點修正）。"""
+    if db.get_practice_set(conn, set_id) is None:
+        raise HTTPException(status_code=404, detail={"reason": "set_not_found"})
+    row = db.toggle_practice_item_accept(conn, set_id, item_no)
+    if row is None:
+        raise HTTPException(status_code=404, detail={"reason": "item_not_found"})
+    return PracticeItemAcceptResponse(item_no=row["item_no"], accepted_at=row["accepted_at"])

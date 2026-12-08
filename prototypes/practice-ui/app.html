@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BoyMath 原型 · 考前複習</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<link rel="stylesheet" href="shared.css">
+<script src="data.js"></script>
+<script defer src="practice.js"></script>
+</head>
+<body data-stage="pick">
+<div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="back" id="backLink" href="#">← 回上一頁</a>
+    <button class="top-btn" id="topBtn" type="button">↑ 回最上面</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <div class="hero-kicker"><span class="proto-dot" aria-hidden="true"></span>考前複習 · 畫面原型</div>
+    <h1>考前衝</h1>
+    <p>挑一個題型，我出幾題像的給你。你自己算完先對答案，錯了再看解題過程。</p>
+  </section>
+
+  <div class="layout">
+    <section class="picker" id="picker" aria-label="選題型">
+      <div class="topics" id="topicTabs" role="group" aria-label="主題"></div>
+
+      <div class="toolbar">
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="6.4"></circle>
+            <path d="m16 16 4.2 4.2" stroke-linecap="round"></path>
+          </svg>
+          <input class="search" id="searchInput" type="search" placeholder="搜尋題型…" aria-label="搜尋題型">
+        </div>
+        <select class="sort" id="sortSelect" aria-label="排序">
+          <option value="recent">最近出題</option>
+          <option value="oldest">最久沒出題</option>
+          <option value="name">名稱</option>
+        </select>
+      </div>
+
+      <div class="recent-wrap" id="recentWrap" aria-label="最近出題"></div>
+
+      <div class="list-head">
+        <h2 id="listTitle">指數</h2>
+        <span id="listCount"></span>
+      </div>
+      <div class="pattern-list" id="patternList"></div>
+    </section>
+
+    <section class="result" id="result" aria-live="polite">
+      <div id="output" tabindex="-1"></div>
+    </section>
+  </div>
+</main>
+
+<div class="actionbar">
+  <div class="actionbar-inner">
+    <div class="selected">
+      <div class="selected-topic" id="selectedTopic">尚未選題型</div>
+      <div class="selected-name" id="selectedName">先選一個題型</div>
+    </div>
+    <select class="count" id="countSelect" aria-label="出幾題">
+      <option value="3">3 題</option>
+      <option value="5" selected>5 題</option>
+      <option value="10">10 題</option>
+    </select>
+    <button class="btn btn-secondary" id="generateBtn" type="button" disabled>出 5 題</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

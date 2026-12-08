@@ -5,38 +5,63 @@ prompt 本身就是輸出契約的一部分：模型必須只回 JSON，驗證�
 
 from __future__ import annotations
 
-SOLVE_PROMPT = """你是一位補教名師。看照片裡的題目，為一個國中生講解。
+from collections.abc import Sequence
+
+
+def solve_prompt(known: Sequence[tuple[str, Sequence[str]]]) -> str:
+    """拍題的解題 prompt；`known` 是題庫既有的 (大分類名稱, 題型名稱清單)。
+
+    不空時注入既有名稱清單與沿用規則，讓模型優先沿用既有名稱、減少新題型發散；
+    空清單時不注入，內容與純拍題 prompt 相同。
+    """
+    if known:
+        lines = [
+            f"- {name}：{'、'.join(patterns)}" if patterns else f"- {name}"
+            for name, patterns in known
+        ]
+        known_section = "題庫既有的大分類與題型：\n" + "\n".join(lines) + "\n\n"
+        reuse_rule = (
+            "- 命名 category_name 與 pattern_name 前，先對照上面的"
+            "「題庫既有的大分類與題型」清單：\n"
+            "  這題屬於清單裡的大分類時，category_name 照抄該名稱；\n"
+            "  這題的解法與清單裡某個題型相符時，pattern_name 必須照抄該題型名稱，\n"
+            "  不得改寫成近義的新名稱；真的沒有相符的，才自行取新的題型名稱。\n"
+        )
+    else:
+        known_section = ""
+        reuse_rule = ""
+    return f"""你是一位補教名師。看照片裡的題目，為一個國中生講解。
 你不只給解法，你要把「怎麼想」留下來。
 
 只回傳一個 JSON 物件，不要 markdown 框、不要任何其他文字。格式：
-{
+{{
   "problem_text": "照片裡的題目",
   "final_answer": "最後答案",
   "category_name": "課本的大分類（一章）",
   "pattern_name": "這個大分類底下的具體題型",
   "key_move": "這題的破題句（一句話）",
-  "pattern_guide": {
+  "pattern_guide": {{
     "recognize": "看到什麼特徵就知道是這個題型（一句話）",
     "moves": ["動詞1", "動詞2", "動詞3"],
     "tool": "用什麼圖表或工具把關係畫出來（一句話）",
     "pitfalls": ["易錯點1", "易錯點2"],
     "check": "怎麼一眼驗算（一句話）"
-  },
+  }},
   "questions": [
-    {"ask": "先問自己的一個問題", "answer": "一兩句話的答案，含關鍵算式"}
+    {{"ask": "先問自己的一個問題", "answer": "一兩句話的答案，含關鍵算式"}}
   ],
   "steps": [
-    {"no": 1, "say": "這一拍的觀念說明", "why": "為什麼要做這一步",
-     "math": "這一拍的算式，用 KaTeX；沒有就填 null"}
+    {{"no": 1, "say": "這一拍的觀念說明", "why": "為什麼要做這一步",
+     "math": "這一拍的算式，用 KaTeX；沒有就填 null"}}
   ]
-}
+}}
 
-規則：
+{known_section}規則：
 - category_name 是課本或講義的大分類，例如「分數四則運算」「因數與倍數」；
   不是這一題的特定技巧。
 - pattern_name 是更具體、可重複使用的題型，例如「部分的部分（兩層分率）」
   「最大公因數」；同一個題型可以跨題目重用。
-- key_move 用一句話說出這題最關鍵的一步。
+{reuse_rule}- key_move 用一句話說出這題最關鍵的一步。
 - pattern_guide 是 pattern_name 的一般教法，不要提到這一題的具體數字；
   moves 3 到 4 個，每個 2 到 6 個字；pitfalls 2 到 3 個。
 - questions 3 到 4 個，每個 ask 都要是一個問題，不是敘述；
@@ -46,8 +71,8 @@ SOLVE_PROMPT = """你是一位補教名師。看照片裡的題目，為一個�
 - say 用口語講觀念，每拍一句話，讓國中生聽得懂。
 - why 用一句話說「為什麼要做這一步」，不要重複 say。
 - math 是那一拍的算式，用 KaTeX；沒有算式時填 null。
-- math 裡的分數一律用 \\dfrac{}{}，不要用 \\frac；帶分數寫成整數緊接 \\dfrac，
-  例如 3\\dfrac{15}{28}，讓整數和分數的界線清楚。
+- math 裡的分數一律用 \\dfrac{{}}{{}}，不要用 \\frac；帶分數寫成整數緊接 \\dfrac，
+  例如 3\\dfrac{{15}}{{28}}，讓整數和分數的界線清楚。
 - 題目文字與 say 裡的帶分數寫成「3 又 15/28」，不要只寫「3 15/28」。
 - questions 的 answer 與 pattern_guide 的欄位用純文字，不要用 LaTeX。
 - JSON 字串裡的反斜線照 JSON 規則寫成兩個，例如 "2^2 \\\\times 3"。

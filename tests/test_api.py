@@ -3,7 +3,7 @@
 用 TestClient 走真的 lifespan，資料庫與圖片目錄都指向暫存位置。
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import pytest
@@ -56,6 +56,13 @@ def _upload(client: TestClient) -> dict:
     ).json()
 
 
+def _create_category(client: TestClient, name: str) -> dict:
+    """用 API 建立大分類，模擬老師先在命名卡建立主題。"""
+    response = client.post("/api/categories", json={"name": name})
+    assert response.status_code == 201
+    return response.json()
+
+
 def _image_files() -> list[Path]:
     """回傳目前題目圖片目錄裡的檔案。"""
     return list(config.IMAGE_DIR.iterdir()) if config.IMAGE_DIR.exists() else []
@@ -81,6 +88,8 @@ def test_health_reports_missing_key(client: TestClient, monkeypatch: pytest.Monk
 
 
 def test_upload_problem_returns_category_pattern_and_guide(client: TestClient):
+    _create_category(client, "因數與倍數")
+
     response = client.post(
         "/api/problems",
         files={"image": ("problem.png", PNG_BYTES, "image/png")},
@@ -100,6 +109,7 @@ def test_upload_problem_returns_category_pattern_and_guide(client: TestClient):
 
 
 def test_uploaded_problem_appears_in_category_list(client: TestClient):
+    _create_category(client, "因數與倍數")
     _upload(client)
 
     response = client.get("/api/categories")
@@ -111,6 +121,7 @@ def test_uploaded_problem_appears_in_category_list(client: TestClient):
 
 
 def test_category_list_hides_categories_without_problems(client: TestClient):
+    _create_category(client, "分數四則運算")
     created = _upload(client)
     client.patch(
         f"/api/problems/{created['id']}/pattern",
@@ -123,6 +134,7 @@ def test_category_list_hides_categories_without_problems(client: TestClient):
 
 
 def test_empty_category_is_still_reachable_by_id(client: TestClient):
+    _create_category(client, "分數四則運算")
     created = _upload(client)
     client.patch(
         f"/api/problems/{created['id']}/pattern",
@@ -136,6 +148,7 @@ def test_empty_category_is_still_reachable_by_id(client: TestClient):
 
 
 def test_category_detail_includes_pattern_guide_and_steps(client: TestClient):
+    _create_category(client, "因數與倍數")
     created = _upload(client)
 
     response = client.get(f"/api/categories/{created['category_id']}")
@@ -156,7 +169,47 @@ def test_unknown_category_detail_returns_reason(client: TestClient):
     assert response.json()["detail"]["reason"] == "category_not_found"
 
 
+def test_create_category_endpoint(client: TestClient):
+    response = client.post("/api/categories", json={"name": "幾何"})
+
+    assert response.status_code == 201
+    assert response.json() == {
+        "id": 1,
+        "name": "幾何",
+        "pattern_count": 0,
+        "problem_count": 0,
+    }
+    assert client.get("/api/categories").json() == []
+    rows = client.get("/api/categories", params={"include_empty": "true"}).json()
+    assert rows == [response.json()]
+
+
+def test_create_category_rejects_duplicate_name(client: TestClient):
+    _create_category(client, "幾何")
+
+    response = client.post("/api/categories", json={"name": "幾何"})
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["reason"] == "category_name_taken"
+
+
+def test_create_category_rejects_blank_name(client: TestClient):
+    response = client.post("/api/categories", json={"name": "   "})
+
+    assert response.status_code == 422
+
+
+def test_upload_unknown_category_goes_to_other(client: TestClient):
+    body = _upload(client)
+
+    assert body["category_name"] == "其他"
+    assert body["pattern_name"] == "最大公因數"
+    assert [row["name"] for row in client.get("/api/categories").json()] == ["其他"]
+
+
 def test_merge_categories_endpoint(client: TestClient):
+    _create_category(client, "因數與倍數")
+    _create_category(client, "分數四則運算")
     first = _upload(client)
     _upload(client)
     moved = client.patch(
@@ -181,6 +234,8 @@ def test_merge_categories_endpoint(client: TestClient):
 
 
 def test_merge_categories_merges_same_name_patterns(client: TestClient):
+    _create_category(client, "因數與倍數")
+    _create_category(client, "分數四則運算")
     first = _upload(client)
     _upload(client)
     moved = client.patch(
@@ -225,6 +280,94 @@ def test_merge_categories_for_unknown_category_returns_reason(client: TestClient
     assert response.json()["detail"]["reason"] == "category_not_found"
 
 
+def _second_pattern_in_same_category(client: TestClient, first: dict) -> dict:
+    """用改題型在同一個大分類下建立第二個題型，並把第一題移過去。"""
+    return client.patch(
+        f"/api/problems/{first['id']}/pattern",
+        json={"category_name": first["category_name"], "pattern_name": "最小公倍數"},
+    ).json()
+
+
+def test_merge_patterns_endpoint(client: TestClient):
+    first = _upload(client)
+    second = _second_pattern_in_same_category(client, first)
+    _upload(client)
+
+    response = client.post(
+        "/api/patterns/merge",
+        json={"source_id": second["pattern_id"], "target_id": first["pattern_id"]},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == first["pattern_id"]
+    assert body["name"] == "最大公因數"
+    assert body["problem_count"] == 2
+    rows = client.get("/api/patterns?include_empty=true").json()
+    assert [row["id"] for row in rows] == [first["pattern_id"]]
+
+
+def test_merge_patterns_rejects_same_id(client: TestClient):
+    created = _upload(client)
+
+    response = client.post(
+        "/api/patterns/merge",
+        json={"source_id": created["pattern_id"], "target_id": created["pattern_id"]},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"]["reason"] == "same_pattern"
+
+
+def test_merge_patterns_for_unknown_pattern_returns_reason(client: TestClient):
+    created = _upload(client)
+
+    response = client.post(
+        "/api/patterns/merge",
+        json={"source_id": created["pattern_id"], "target_id": 999},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["reason"] == "pattern_not_found"
+
+
+def test_merge_patterns_rejects_cross_category(client: TestClient):
+    _create_category(client, "因數與倍數")
+    _create_category(client, "分數四則運算")
+    first = _upload(client)
+    moved = client.patch(
+        f"/api/problems/{first['id']}/pattern",
+        json={"category_name": "分數四則運算", "pattern_name": "部分的部分（兩層分率）"},
+    ).json()
+
+    response = client.post(
+        "/api/patterns/merge",
+        json={"source_id": moved["pattern_id"], "target_id": first["pattern_id"]},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"]["reason"] == "cross_category"
+
+
+def test_merge_patterns_is_logged(client: TestClient):
+    first = _upload(client)
+    second = _second_pattern_in_same_category(client, first)
+
+    client.post(
+        "/api/patterns/merge",
+        json={"source_id": second["pattern_id"], "target_id": first["pattern_id"]},
+    )
+
+    conn = db.connect(config.DB_PATH)
+    try:
+        log = conn.execute("SELECT event, detail FROM app_log ORDER BY id DESC").fetchone()
+    finally:
+        conn.close()
+
+    assert log["event"] == "patterns_merged"
+    assert log["detail"] == f"{second['pattern_id']}->{first['pattern_id']}"
+
+
 def test_rename_category_endpoint(client: TestClient):
     created = _upload(client)
 
@@ -239,18 +382,15 @@ def test_rename_category_endpoint(client: TestClient):
 
 
 def test_rename_category_rejects_taken_name(client: TestClient):
+    _create_category(client, "因數與倍數")
     _upload(client)
-    conn = db.connect(config.DB_PATH)
-    try:
-        other = db.upsert_category(conn, "分數四則運算")
-    finally:
-        conn.close()
+    other = _create_category(client, "分數四則運算")
 
-    response = client.patch(f"/api/categories/{other}", json={"name": "因數與倍數"})
+    response = client.patch(f"/api/categories/{other['id']}", json={"name": "因數與倍數"})
 
     assert response.status_code == 409
     assert response.json()["detail"]["reason"] == "category_name_taken"
-    assert client.get(f"/api/categories/{other}").json()["name"] == "分數四則運算"
+    assert client.get(f"/api/categories/{other['id']}").json()["name"] == "分數四則運算"
 
 
 def test_rename_unknown_category_returns_reason(client: TestClient):
@@ -356,6 +496,7 @@ def test_move_pattern_is_logged(client: TestClient):
 
 
 def test_pattern_list_returns_patterns_with_problems(client: TestClient):
+    _create_category(client, "因數與倍數")
     created = _upload(client)
 
     response = client.get("/api/patterns")
@@ -367,7 +508,51 @@ def test_pattern_list_returns_patterns_with_problems(client: TestClient):
     assert body[0]["category_name"] == "因數與倍數"
     assert body[0]["name"] == "最大公因數"
     assert body[0]["problem_count"] == 1
+    assert body[0]["practice_set_count"] == 0
+    assert body[0]["last_generated_at"] is None
+    assert body[0]["generated_today_count"] == 0
     assert body[0]["has_guide"] is True
+
+
+def test_pattern_list_includes_practice_set_stats(client: TestClient):
+    _create_category(client, "因數與倍數")
+    created = _upload(client)
+    response = client.post(
+        "/api/practice-sets", json={"pattern_id": created["pattern_id"], "count": 2}
+    )
+    assert response.status_code == 201
+
+    body = client.get("/api/patterns").json()
+
+    assert body[0]["practice_set_count"] == 1
+    assert body[0]["last_generated_at"] is not None
+    assert body[0]["generated_today_count"] == 1
+    assert body[0]["accepted_count"] == 0
+    assert body[0]["last_accepted_at"] is None
+
+
+def test_pattern_list_can_include_empty_and_filter_by_category(client: TestClient):
+    category = _create_category(client, "幾何")
+    conn = db.connect(config.DB_PATH)
+    try:
+        pattern_id = db.upsert_pattern(conn, category["id"], "三角形內角和")
+    finally:
+        conn.close()
+
+    assert client.get("/api/patterns").json() == []
+    body = client.get(
+        "/api/patterns",
+        params={"include_empty": "true", "category_id": category["id"]},
+    ).json()
+
+    assert len(body) == 1
+    assert body[0]["id"] == pattern_id
+    assert body[0]["category_name"] == "幾何"
+    assert body[0]["name"] == "三角形內角和"
+    assert body[0]["problem_count"] == 0
+    assert body[0]["practice_set_count"] == 0
+    assert body[0]["last_generated_at"] is None
+    assert body[0]["generated_today_count"] == 0
 
 
 def test_upload_stores_thinking_steps_why_and_guide(client: TestClient):
@@ -494,7 +679,7 @@ def test_reassigning_problem_to_existing_pattern(client: TestClient):
     assert response.json()["pattern_name"] == "另一個題型"
 
 
-def test_reassigning_problem_creates_category_and_pattern(client: TestClient):
+def test_reassigning_unknown_category_falls_back_to_other(client: TestClient):
     created = _upload(client)
 
     response = client.patch(
@@ -504,10 +689,10 @@ def test_reassigning_problem_creates_category_and_pattern(client: TestClient):
 
     assert response.status_code == 200
     body = response.json()
-    assert body["category_name"] == "分數四則運算"
+    assert body["category_name"] == "其他"
     assert body["pattern_name"] == "部分的部分（兩層分率）"
     names = [row["name"] for row in client.get("/api/categories").json()]
-    assert "分數四則運算" in names
+    assert names == ["其他"]
 
 
 def test_reassigning_requires_exactly_one_target(client: TestClient):
@@ -552,6 +737,7 @@ def test_reassigning_one_of_two_problems_does_not_copy_the_guide(client: TestCli
 
 
 def test_practice_set_returns_requested_items_and_guide(client: TestClient):
+    _create_category(client, "因數與倍數")
     created = _upload(client)
 
     response = client.post(
@@ -635,6 +821,79 @@ def test_practice_solution_records_practice_item_text(client: TestClient):
     assert row["prompt"] == practice["items"][0]["problem_text"]
 
 
+def test_practice_log_lists_sets_newest_first_with_accept_state(client: TestClient):
+    _create_category(client, "因數與倍數")
+    first = _create_practice_set(client, count=2)
+    second = _create_practice_set(client, count=1)
+
+    response = client.get("/api/practice-sets")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [entry["id"] for entry in body] == [second["id"], first["id"]]
+    assert body[0]["pattern_name"] == "最大公因數"
+    assert body[0]["category_name"] == "因數與倍數"
+    assert body[0]["created_at"] is not None
+    assert len(body[0]["items"]) == 1
+    item = body[0]["items"][0]
+    assert item["item_no"] == 1
+    assert item["problem_text"]
+    assert item["accepted_at"] is None
+
+
+def test_practice_log_honors_limit(client: TestClient):
+    _create_practice_set(client, count=1)
+    _create_practice_set(client, count=1)
+    _create_practice_set(client, count=1)
+
+    body = client.get("/api/practice-sets", params={"limit": 2}).json()
+
+    assert len(body) == 2
+
+
+def test_practice_accept_toggles_and_shows_in_log(client: TestClient):
+    practice = _create_practice_set(client, count=2)
+
+    accepted = client.post(f"/api/practice-sets/{practice['id']}/items/1/accept")
+    assert accepted.status_code == 200
+    assert accepted.json()["item_no"] == 1
+    assert accepted.json()["accepted_at"] is not None
+
+    body = client.get("/api/practice-sets").json()
+    states = {item["item_no"]: item["accepted_at"] for item in body[0]["items"]}
+    assert states[1] is not None
+    assert states[2] is None
+
+    cleared = client.post(f"/api/practice-sets/{practice['id']}/items/1/accept")
+    assert cleared.json()["accepted_at"] is None
+
+
+def test_practice_accept_for_unknown_set_returns_reason(client: TestClient):
+    response = client.post("/api/practice-sets/999/items/1/accept")
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["reason"] == "set_not_found"
+
+
+def test_practice_accept_for_unknown_item_returns_reason(client: TestClient):
+    practice = _create_practice_set(client)
+
+    response = client.post(f"/api/practice-sets/{practice['id']}/items/9/accept")
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["reason"] == "item_not_found"
+
+
+def test_pattern_list_includes_acceptance_stats(client: TestClient):
+    practice = _create_practice_set(client, count=2)
+    client.post(f"/api/practice-sets/{practice['id']}/items/1/accept")
+
+    body = client.get("/api/patterns").json()
+
+    assert body[0]["accepted_count"] == 1
+    assert body[0]["last_accepted_at"] is not None
+
+
 def test_upload_logs_the_event(client: TestClient):
     created = _upload(client)
 
@@ -660,6 +919,43 @@ def test_upload_records_agent_call(client: TestClient):
     assert row["kind"] == "solve_problem"
     assert row["ok"] == 1
     assert '"final_answer":"12"' in row["raw_output"]
+
+
+def test_upload_passes_known_categories_to_solver(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """拍題時 solver 要收到題庫既有的大分類與題型，prompt 才收得住命名。"""
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "test.db")
+    monkeypatch.setattr(config, "IMAGE_DIR", tmp_path / "images")
+    monkeypatch.setattr(providers.resolver, "resolve", _fixed_endpoint)
+    calls: list[tuple[bytes, str, list[tuple[str, list[str]]]]] = []
+
+    class SpySolver(FakeSolver):
+        async def solve(
+            self, image: bytes, mime_type: str, known: Sequence[tuple[str, Sequence[str]]]
+        ):
+            calls.append((image, mime_type, list(known)))
+            return await super().solve(image, mime_type, known)
+
+    app.dependency_overrides[get_solver] = SpySolver
+    try:
+        with TestClient(app) as test_client:
+            _create_category(test_client, "因數與倍數")
+            conn = db.connect(config.DB_PATH)
+            try:
+                exponent = db.upsert_category(conn, "指數")
+                db.upsert_pattern(conn, exponent, "指數律")
+            finally:
+                conn.close()
+            response = test_client.post(
+                "/api/problems", files={"image": ("problem.png", PNG_BYTES, "image/png")}
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 201
+    assert len(calls) == 1
+    known = calls[0][2]
+    assert ("因數與倍數", []) in known
+    assert ("指數", ["指數律"]) in known
 
 
 def test_practice_records_agent_call(client: TestClient):
@@ -781,3 +1077,15 @@ def test_delete_problem_image_failure_is_logged(
     finally:
         conn.close()
     assert "image_delete_failed" in events
+
+
+def test_ui_assets_bypass_browser_cache(client: TestClient):
+    page = client.get("/")
+    assert page.status_code == 200
+    assert "?v=" in page.text
+    assert "no-store" in page.headers["cache-control"]
+    for path in ("/app.css", "/app.js"):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert "no-store" in response.headers["cache-control"]
+    assert ".practice-shell" in client.get("/app.css").text

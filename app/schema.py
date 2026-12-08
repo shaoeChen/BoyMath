@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 from app import config
@@ -166,6 +168,21 @@ class CategorySummary(BaseModel):
     problem_count: int
 
 
+class CategoryCreate(BaseModel):
+    """建立空大分類的請求。"""
+
+    name: str = Field(min_length=1)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, value: str) -> str:
+        """前後空白不算名稱；空白名稱回 422。"""
+        name = value.strip()
+        if not name:
+            raise ValueError("名稱不能空白")
+        return name
+
+
 class PatternSummary(BaseModel):
     """題型平列表的一列，供考前複習選題。"""
 
@@ -174,6 +191,11 @@ class PatternSummary(BaseModel):
     category_name: str
     name: str
     problem_count: int
+    practice_set_count: int
+    last_generated_at: str | None
+    generated_today_count: int
+    accepted_count: int = 0
+    last_accepted_at: str | None = None
     has_guide: bool = False
 
 
@@ -243,6 +265,13 @@ class MergeCategoriesRequest(BaseModel):
     target_id: int
 
 
+class MergePatternsRequest(BaseModel):
+    """合併同一個大分類底下兩個題型的請求。"""
+
+    source_id: int
+    target_id: int
+
+
 class RenameCategoryRequest(BaseModel):
     """改大分類名稱的請求。"""
 
@@ -275,6 +304,115 @@ class PracticeSetResponse(BaseModel):
     category_name: str
     pattern_guide: PatternGuide | None = None
     items: list[PracticeItem]
+
+
+class PracticeLogItem(BaseModel):
+    """練習紀錄裡的一道類題，含驗收狀態。"""
+
+    item_no: int
+    problem_text: str
+    tip: str | None = None
+    answer: str | None = None
+    accepted_at: str | None = None
+
+
+class PracticeLogSet(BaseModel):
+    """練習紀錄裡的一張歷史練習組。"""
+
+    id: int
+    pattern_id: int | None = None
+    pattern_name: str | None = None
+    category_name: str | None = None
+    created_at: str
+    items: list[PracticeLogItem]
+
+
+class PracticeItemAcceptResponse(BaseModel):
+    """驗收切換後的最新狀態。"""
+
+    item_no: int
+    accepted_at: str | None = None
+
+
+class BundleScope(BaseModel):
+    """分享包描述自己裝了什麼；只供人看，不參與合併。"""
+
+    kind: Literal["category", "pattern"]
+    name: str = Field(min_length=1)
+
+
+class BundleProblem(BaseModel):
+    """分享包裡的一道題目；沒有照片。"""
+
+    problem_text: str = Field(min_length=1)
+    answer: str = Field(min_length=1)
+    thinking: Thinking | None = None
+    steps: list[Step] = Field(min_length=1)
+    created_at: str | None = None
+
+    @field_validator("answer")
+    @classmethod
+    def answer_uses_dfrac(cls, value: str) -> str:
+        r"""答案若含 LaTeX 分數，也統一用 \dfrac。"""
+        return normalize_math(value) or value
+
+    @model_validator(mode="after")
+    def steps_are_numbered_from_one(self) -> BundleProblem:
+        """要求步驟序號連續。
+
+        不要求每一拍都有 `why`：spec 0003 之前的舊題目沒有這一欄，
+        要求的話自己的舊題庫會匯不回去。
+        """
+        _ensure_steps_numbered_from_one(self.steps)
+        return self
+
+
+class BundlePattern(BaseModel):
+    """分享包裡的一個題型，含題型卡與題目。"""
+
+    name: str = Field(min_length=1)
+    guide: PatternGuide | None = None
+    problems: list[BundleProblem] = Field(min_length=1)
+
+
+class BundleCategory(BaseModel):
+    """分享包裡的一個大分類。"""
+
+    name: str = Field(min_length=1)
+    patterns: list[BundlePattern] = Field(min_length=1)
+
+
+class Bundle(BaseModel):
+    """一個分享包的內容。"""
+
+    format: str
+    format_version: int
+    exported_at: str | None = None
+    scope: BundleScope | None = None
+    categories: list[BundleCategory] = Field(min_length=1)
+
+
+class ImportSummary(BaseModel):
+    """匯入的結果摘要。"""
+
+    categories_created: int
+    patterns_created: int
+    patterns_merged: int
+    problems_added: int
+    problems_skipped: int
+
+
+class SpeechRequest(BaseModel):
+    """朗讀的請求：要念的文字（一拍的觀念說明）。"""
+
+    # 長度上限在端點裡檢查，才能回 400 speech_text_too_long，而不是 pydantic 的 422。
+    text: str = Field(min_length=1)
+
+
+class SpeechAvailable(BaseModel):
+    """TTS 服務現在是否可用；前端據此決定畫不畫朗讀按鈕。"""
+
+    available: bool
 
 
 def parse_thinking(raw: str | None) -> tuple[str | None, list[Question]]:

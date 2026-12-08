@@ -1,6 +1,6 @@
 """失敗路徑的測試：agent 出錯時要留下 agent_call 與 app_log。"""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import pytest
@@ -27,8 +27,8 @@ async def _fixed_endpoint():
 class BrokenSolver:
     """每次都失敗的 solver，用來驗證錯誤處理。"""
 
-    async def solve(self, image: bytes, mime_type: str):
-        del image, mime_type
+    async def solve(self, image: bytes, mime_type: str, known: Sequence[tuple[str, Sequence[str]]]):
+        del image, mime_type, known
         raise SolverError("agent 回了看不懂的東西")
 
     async def generate_practice(self, pattern_name: str, count: int):
@@ -49,8 +49,8 @@ class BrokenSolver:
 class NoKeySolver:
     """沒有金鑰的 solver，用來驗證 503 與提示。"""
 
-    async def solve(self, image: bytes, mime_type: str):
-        del image, mime_type
+    async def solve(self, image: bytes, mime_type: str, known: Sequence[tuple[str, Sequence[str]]]):
+        del image, mime_type, known
         raise MissingApiKeyError("沒有設定 GLM_API_KEY")
 
     async def generate_practice(self, pattern_name: str, count: int):
@@ -71,8 +71,8 @@ class NoKeySolver:
 class NoPiSolver:
     """找不到 Pi 的 solver，用來驗證 503 與提示。"""
 
-    async def solve(self, image: bytes, mime_type: str):
-        del image, mime_type
+    async def solve(self, image: bytes, mime_type: str, known: Sequence[tuple[str, Sequence[str]]]):
+        del image, mime_type, known
         raise PiNotFoundError("找不到 pi，請先安裝 Pi")
 
     async def generate_practice(self, pattern_name: str, count: int):

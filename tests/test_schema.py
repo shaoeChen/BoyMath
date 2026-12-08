@@ -200,7 +200,7 @@ def test_parse_pattern_guide_returns_none_for_broken_json():
 
 
 async def test_fake_solver_returns_valid_solution():
-    solution = await FakeSolver().solve(b"not-a-real-image", "image/png")
+    solution = await FakeSolver().solve(b"not-a-real-image", "image/png", ())
 
     assert solution.final_answer == "12"
     assert len(solution.steps) == 3

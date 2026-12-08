@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BoyMath UI 原型 · 考前複習</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shell.css">
+</head>
+<body>
+<div class="shell">
+  <header class="shell-top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">B</div>
+      <div>
+        <h1>BoyMath UI 原型</h1>
+        <p>考前複習的三種選題流程 + 命名卡 · 2026-12-05 真實資料</p>
+      </div>
+    </div>
+    <div class="device" role="group" aria-label="預覽寬度">
+      <button type="button" data-device="desktop" aria-pressed="true">桌面</button>
+      <button type="button" data-device="mobile" aria-pressed="false">手機</button>
+    </div>
+  </header>
+
+  <main class="shell-main">
+    <div class="tabs" role="tablist" aria-label="原型變體">
+      <button class="tab" type="button" role="tab" data-variant="a" aria-selected="true">A · 主題索引</button>
+      <button class="tab" type="button" role="tab" data-variant="b" aria-selected="false">B · 搜尋優先</button>
+      <button class="tab" type="button" role="tab" data-variant="c" aria-selected="false">C · 練習卷</button>
+      <button class="tab" type="button" role="tab" data-variant="naming" aria-selected="false">命名卡</button>
+    </div>
+
+    <p class="note" id="variantNote"></p>
+
+    <div class="frame-wrap" id="frameWrap">
+      <iframe id="previewFrame" title="BoyMath 原型預覽"></iframe>
+    </div>
+
+    <footer class="shell-foot">
+      <span>資料：今天真實的 18 個題型與 11 筆練習組；按「出題」會模擬 0.8 秒，不會呼叫 agent。</span>
+      <a id="openLink" href="#" target="_blank" rel="noopener">另開頁面 ↗</a>
+    </footer>
+  </main>
+</div>
+
+<script>
+  const VARIANTS = {
+    a: {
+      src: "app.html?variant=a",
+      title: "A · 主題索引",
+      note: "<strong>A（推薦）</strong>：主題 tabs → 題型列 → 底部動作列。桌面左選右練；手機選完後收成結果頁，用「換題型」回來。",
+    },
+    b: {
+      src: "app.html?variant=b",
+      title: "B · 搜尋優先",
+      note: "<strong>B</strong>：先打字或點「最近出題」，主題變成次要篩選。適合已經知道要練哪個題型的時候。",
+    },
+    c: {
+      src: "app.html?variant=c",
+      title: "C · 練習卷",
+      note: "<strong>C</strong>：A 的流程，加上練習卷輸出；題型卡預設收合，把第一題留在首屏。",
+    },
+    naming: {
+      src: "naming.html",
+      title: "命名卡",
+      note: "<strong>命名卡</strong>：主題 select + 題型 combobox；同名題型直接「使用既有」，避免長出第二個同義題型。",
+    },
+  };
+
+  const tabs = [...document.querySelectorAll(".tab")];
+  const deviceButtons = [...document.querySelectorAll("[data-device]")];
+  const frame = document.getElementById("previewFrame");
+  const frameWrap = document.getElementById("frameWrap");
+  const note = document.getElementById("variantNote");
+  const openLink = document.getElementById("openLink");
+
+  let current = "a";
+  let device = "desktop";
+
+  function apply() {
+    const variant = VARIANTS[current];
+    frame.src = variant.src;
+    frame.title = `BoyMath 原型預覽 · ${variant.title}`;
+    note.innerHTML = variant.note;
+    openLink.href = variant.src;
+
+    tabs.forEach((tab) => {
+      tab.setAttribute("aria-selected", String(tab.dataset.variant === current));
+    });
+    deviceButtons.forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.device === device));
+    });
+    frameWrap.classList.toggle("mobile", device === "mobile");
+  }
+
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      current = tab.dataset.variant;
+      apply();
+    });
+  });
+
+  deviceButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      device = button.dataset.device;
+      apply();
+    });
+  });
+
+  openLink.addEventListener("click", (event) => {
+    event.preventDefault();
+    window.open(VARIANTS[current].src, "_blank", "noopener");
+  });
+
+  apply();
+</script>
+</body>
+</html>

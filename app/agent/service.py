@@ -51,7 +51,9 @@ def _fake_pattern_guide() -> PatternGuide:
 class Solver(Protocol):
     """把題目交給 agent，取回驗證過的解題流程。"""
 
-    async def solve(self, image: bytes, mime_type: str) -> Solution:
+    async def solve(
+        self, image: bytes, mime_type: str, known: Sequence[tuple[str, Sequence[str]]]
+    ) -> Solution:
         """依圖片解出一題，並回傳結構化的解題流程。"""
         ...
 
@@ -73,9 +75,11 @@ class Solver(Protocol):
 class FakeSolver:
     """回傳固定內容的假 solver，讓沒有金鑰也能跑完整條流程。"""
 
-    async def solve(self, image: bytes, mime_type: str) -> Solution:
+    async def solve(
+        self, image: bytes, mime_type: str, known: Sequence[tuple[str, Sequence[str]]]
+    ) -> Solution:
         """回傳一題固定的最大公因數範例。"""
-        del image, mime_type
+        del image, mime_type, known
         return Solution.model_validate(
             {
                 "problem_text": "求 36 與 48 的最大公因數",
@@ -242,16 +246,19 @@ class PiSolver:
         self._runner = runner
         self._lock = asyncio.Lock()
 
-    async def solve(self, image: bytes, mime_type: str) -> Solution:
+    async def solve(
+        self, image: bytes, mime_type: str, known: Sequence[tuple[str, Sequence[str]]]
+    ) -> Solution:
         """看圖解題，取回驗證過的解題流程。"""
         images = (ImagePart(data=base64.b64encode(image).decode("ascii"), mime_type=mime_type),)
-        reply = await self._ask(prompts.SOLVE_PROMPT, images)
+        message = prompts.solve_prompt(known)
+        reply = await self._ask(message, images)
         solution, error = _parse_solution(reply)
         if solution is not None:
             return solution
 
         assert error is not None
-        reply = await self._ask(prompts.retry_message(prompts.SOLVE_PROMPT, error), images)
+        reply = await self._ask(prompts.retry_message(message, error), images)
         solution, second_error = _parse_solution(reply)
         if solution is not None:
             return solution

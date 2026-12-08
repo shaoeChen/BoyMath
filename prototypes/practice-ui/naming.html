@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BoyMath 原型 · 命名卡</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared.css">
+<script src="data.js"></script>
+<script defer src="naming.js"></script>
+</head>
+<body class="naming-body">
+<div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="back" id="backLink" href="#">← 回上一頁</a>
+    <button class="top-btn" id="topBtn" type="button">↑ 回最上面</button>
+  </div>
+</header>
+
+<main class="wrap narrow">
+  <section class="hero">
+    <div class="hero-kicker"><span class="proto-dot" aria-hidden="true"></span>拍題結果 · 命名原型</div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <h1 style="margin-bottom:0">這是哪種題型？</h1>
+      <span class="count-badge">3 / 3</span>
+    </div>
+    <p>我猜是這樣，不對就改。選既有題型，比事後合併便宜。</p>
+  </section>
+
+  <section class="naming-card" id="namingCard">
+    <div class="naming-breadcrumb" id="namingBreadcrumb">指數 / 同指數冪的比值（先約分再乘方）</div>
+
+    <label class="field">
+      <span class="label">主題</span>
+      <select class="select" id="topicSelect"></select>
+    </label>
+
+    <div class="new-topic-row hidden" id="newTopicRow">
+      <input class="input" id="newTopicInput" placeholder="新主題名稱，例如：幾何" aria-label="新主題名稱">
+      <button class="btn btn-ghost" id="addTopicBtn" type="button">新增</button>
+      <button class="btn btn-ghost" id="cancelTopicBtn" type="button">取消</button>
+    </div>
+
+    <label class="field">
+      <span class="label">題型</span>
+      <input class="input" id="patternInput" list="patternOptions" autocomplete="off" placeholder="例如：同指數冪的比值">
+      <datalist id="patternOptions"></datalist>
+    </label>
+
+    <div class="suggestions">
+      <div class="suggestions-head" id="suggestionsHead">這個主題的既有題型</div>
+      <div class="chips" id="patternChips"></div>
+    </div>
+
+    <div class="status" id="namingStatus" role="status" aria-live="polite"></div>
+
+    <div class="naming-actions">
+      <button class="btn btn-secondary" id="saveBtn" type="button">存進題庫</button>
+    </div>
+
+    <p class="hint" id="namingHint">存檔後可以到題庫改名；同一個題型再拍一次時，直接選既有題型。</p>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
