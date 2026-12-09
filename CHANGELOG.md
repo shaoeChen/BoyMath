@@ -4,6 +4,22 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Breaking:** the model connection now targets any OpenAI-compatible Chat Completions API, configured with `LLM_BASE_URL`, `LLM_API_KEY` (optional) and `LLM_MODEL`. `GLM_API_KEY` / `GLM_BASE_URL` are no longer read; see "Migrating from the z.ai / Pi setup" in the README.
+- `/api/health` now returns `{ok, model, host}`, or `{ok: false, reason: "llm_not_configured"}`; the `missing_api_key` and `pi_not_found` error reasons are replaced by `llm_not_configured`.
+- `agent_call.model` records `<host>/<model>`.
+
+### Removed
+
+- The Pi agent dependency, `~/.pi/agent/models.json`, and startup probing of z.ai endpoints.
+
+### Fixed
+
+- `httpx` is now a runtime dependency (it was only listed for development, so `uv sync --no-dev` could not start the app).
+
 ## [0.1.0] - 2026-12-08
 
 ### Added

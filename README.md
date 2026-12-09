@@ -23,15 +23,8 @@ A self-hosted math tutor for middle school students. Take a photo of a problem a
 |---|---|---|
 | Python | 3.13+ | Run the app |
 | [uv](https://docs.astral.sh/uv/) | recent | Dependency management and launcher |
-| [Pi](https://github.com/badlogic/pi-mono) | 0.84.4 (tested) | Agent used to call the GLM model |
-| z.ai API key | — | `GLM_API_KEY`; either pay-as-you-go or a Coding Plan works |
+| An OpenAI-compatible chat API | — | Any service that serves `POST /chat/completions`: OpenAI, z.ai, OpenRouter, Ollama, LM Studio, vLLM… Photo capture needs a model that accepts images |
 | OpenAI-compatible TTS (optional) | — | Read-aloud, e.g. Kokoro on `127.0.0.1:8880` |
-
-Check Pi:
-
-```bash
-pi --version
-```
 
 ## Install
 
@@ -43,100 +36,55 @@ uv sync
 
 # 2. Create .env (see below)
 cp .env.example .env    # Windows PowerShell: Copy-Item .env.example .env
-
-# 3. Configure Pi's model catalog (see models.json below)
 ```
 
 ### `.env`
 
 ```dotenv
-GLM_API_KEY=your-key
-
-# Optional: pin one endpoint; leave empty to probe all four at startup
-# GLM_BASE_URL=
+# Model connection: any OpenAI-compatible Chat Completions API
+LLM_BASE_URL=https://api.openai.com/v1
+LLM_API_KEY=your-key
+LLM_MODEL=gpt-4o-mini
 
 # Optional: local OpenAI-compatible TTS; leave empty to hide read-aloud buttons
 TTS_BASE_URL=http://127.0.0.1:8880
 TTS_VOICE=zf_xiaoxiao
 ```
 
-- `GLM_API_KEY` (required): z.ai key. Pi's `models.json` reads the same variable.
-- `GLM_BASE_URL` (optional): a label or full URL from the table below. Empty means auto-probe at startup.
+- `LLM_BASE_URL` (required): the base URL up to `/v1` (or the service's equivalent). BoyMath appends `/chat/completions`.
+- `LLM_MODEL` (required): the model id sent as-is in each request. **Photo capture needs a model that accepts images**; similar problems and pattern cards work with any chat model.
+- `LLM_API_KEY` (optional): sent as `Authorization: Bearer …`. Leave empty for local servers that need no key.
 - `TTS_BASE_URL` / `TTS_VOICE` (optional): see [Read aloud](#read-aloud-optional).
 
-| Label | Base URL |
-|---|---|
-| `global` | `https://api.z.ai/api/paas/v4` |
-| `cn` | `https://open.bigmodel.cn/api/paas/v4` |
-| `coding-global` | `https://api.z.ai/api/coding/paas/v4` |
-| `coding-cn` | `https://open.bigmodel.cn/api/coding/paas/v4` |
+There are no defaults; pick a service. Known base URLs:
 
-### `models.json`
+| Service | `LLM_BASE_URL` | Key |
+|---|---|---|
+| OpenAI | `https://api.openai.com/v1` | required |
+| z.ai Coding Plan (global) | `https://api.z.ai/api/coding/paas/v4` | required (`LLM_MODEL=glm-5.3-flash`) |
+| z.ai Coding Plan (China) | `https://open.bigmodel.cn/api/coding/paas/v4` | required |
+| z.ai pay-as-you-go | `https://api.z.ai/api/paas/v4` | required |
+| OpenRouter | `https://openrouter.ai/api/v1` | required |
+| Ollama | `http://127.0.0.1:11434/v1` | none (pick a vision model) |
+| LM Studio | `http://127.0.0.1:1234/v1` | none |
 
-Pi's built-in catalog marks `glm-5.3-flash` as text-only, so overwrite it. Edit `~/.pi/agent/models.json` and define all four providers (same shape, different name and base URL):
+The connection is only checked when you actually solve something; `/api/health` reports whether it is configured, not whether it works.
 
-```json
-{
-  "providers": {
-    "zai-global": {
-      "baseUrl": "https://api.z.ai/api/paas/v4",
-      "api": "openai-completions",
-      "apiKey": "$GLM_API_KEY",
-      "models": [
-        {
-          "id": "glm-5.3-flash",
-          "input": ["text", "image"],
-          "contextWindow": 1000000,
-          "maxTokens": 16384
-        }
-      ]
-    },
-    "zai-cn": {
-      "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
-      "api": "openai-completions",
-      "apiKey": "$GLM_API_KEY",
-      "models": [
-        {
-          "id": "glm-5.3-flash",
-          "input": ["text", "image"],
-          "contextWindow": 1000000,
-          "maxTokens": 16384
-        }
-      ]
-    },
-    "zai-coding-global": {
-      "baseUrl": "https://api.z.ai/api/coding/paas/v4",
-      "api": "openai-completions",
-      "apiKey": "$GLM_API_KEY",
-      "models": [
-        {
-          "id": "glm-5.3-flash",
-          "input": ["text", "image"],
-          "contextWindow": 1000000,
-          "maxTokens": 16384
-        }
-      ]
-    },
-    "zai-coding-cn": {
-      "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4",
-      "api": "openai-completions",
-      "apiKey": "$GLM_API_KEY",
-      "models": [
-        {
-          "id": "glm-5.3-flash",
-          "input": ["text", "image"],
-          "contextWindow": 1000000,
-          "maxTokens": 16384
-        }
-      ]
-    }
-  }
-}
+### Migrating from the z.ai / Pi setup
+
+Earlier versions called z.ai through the Pi agent with `GLM_API_KEY` / `GLM_BASE_URL`. Those variables are no longer read (the app logs a warning if it still sees `GLM_API_KEY`). Rewrite `.env`:
+
+```dotenv
+# before
+GLM_API_KEY=xxx
+GLM_BASE_URL=coding-global
+# after
+LLM_BASE_URL=https://api.z.ai/api/coding/paas/v4
+LLM_API_KEY=xxx
+LLM_MODEL=glm-5.3-flash
 ```
 
-With all four defined, auto-probing finds a working endpoint regardless of which plan or site the key belongs to.
-
-> **Local models:** the provider and model are currently fixed (`zai` / `glm-5.3-flash`). Pointing BoyMath at a local OpenAI-compatible server needs code changes; see [`docs/`](docs/) for the current design.
+Pi and `~/.pi/agent/models.json` are no longer needed; remove them if nothing else uses them.
 
 ## Run
 
@@ -195,7 +143,7 @@ Every solution beat has a "listen" button and the step list has "read all". Audi
 ## Verify the install
 
 ```bash
-uv run pytest          # 226 tests
+uv run pytest
 uv run ruff check .
 uv run ruff format --check .
 ```
@@ -206,9 +154,11 @@ uv run ruff format --check .
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `/api/health` → `{ok: false, reason: "missing_api_key"}` | `GLM_API_KEY` not set | Set it in `.env` and restart |
-| `/api/health` → `endpoint: null` | None of the four endpoints answered | Check key/quota, or clear `GLM_BASE_URL` so it auto-probes |
-| Solving returns 503 `pi_not_found` | `pi` not on `PATH` | Install Pi or fix `PATH` |
+| `/api/health` → `{ok: false, reason: "llm_not_configured"}` | `LLM_BASE_URL` or `LLM_MODEL` not set | Set them in `.env` and restart |
+| Solving returns 502; `app_log` says the key was rejected (HTTP 401/403) | Wrong or missing `LLM_API_KEY` | Fix the key and restart |
+| Solving returns 502; `app_log` mentions HTTP 404 | `LLM_BASE_URL` not ending at `/v1`, or `LLM_MODEL` misspelled | Check both values |
+| Solving returns 502; `app_log` says the service rejected the request (e.g. image input) | The model does not accept images | Choose a vision-capable model |
+| Solving returns 502; `app_log` says it cannot reach the host | Service down or wrong URL | Start the service or fix `LLM_BASE_URL` |
 | Solving returns 502 "agent 輸出格式不對" | Model failed to return valid JSON twice | Retry; inspect `data/logs` and the `agent_call` table |
 | 413 on upload | Still over 8 MB after downscaling | Crop or retake the photo |
 | Tablet cannot connect | uvicorn bound to localhost, firewall, or different subnet | Add `--host 0.0.0.0` and the firewall rule; check Wi-Fi client isolation |
@@ -218,8 +168,8 @@ uv run ruff format --check .
 ## Data and privacy
 
 - Everything is local: `data/boymath.db` (SQLite), `data/images/` (problem photos), `data/logs/`. `data/` is git-ignored.
-- `.env` and `~/.pi/agent/models.json` are local settings; recreate them on a new machine.
-- Problem photos and text are sent to the configured model endpoint (z.ai by default) for solving. Nothing else leaves the machine; there is no telemetry.
+- `.env` is a local setting; recreate it on a new machine.
+- Problem photos and text are sent to the model service you configure in `LLM_BASE_URL` for solving (nothing leaves the machine if that is a local server). Nothing else leaves the machine; there is no telemetry.
 - `agent_call` stores every model call (full input and output) locally for debugging; share bundles exclude it.
 - Binding `--host 0.0.0.0` exposes the app to your LAN with no authentication. Keep the firewall rule scoped to your subnet.
 

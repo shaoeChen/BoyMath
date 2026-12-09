@@ -18,7 +18,7 @@ Include the affected version, steps to reproduce, the impact you expect, and any
 
 Reports are especially useful for:
 
-- Exposure of `GLM_API_KEY`, `.env` contents, or other secrets.
+- Exposure of `LLM_API_KEY`, `.env` contents, or other secrets.
 - Path traversal or unauthorized file access through image and static-file handling.
 - Unsafe file handling when importing a share bundle.
 - Risks from serving the app on a LAN with `--host 0.0.0.0`.
@@ -27,7 +27,7 @@ Reports are especially useful for:
 ## Out of scope
 
 - Correctness or quality of model-generated answers.
-- z.ai or Pi third-party services; report those to their maintainers.
+- Third-party model services you connect through `LLM_BASE_URL`; report those to their maintainers.
 - Your own TTS service and its configuration.
 - Inability to reach the app from another device when it was started without `--host 0.0.0.0`; that is expected local-only behavior.
 

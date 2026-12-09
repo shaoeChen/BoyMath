@@ -12,14 +12,7 @@
 |---|---|---|
 | Python | 3.13 以上 | 執行本專案 |
 | [uv](https://docs.astral.sh/uv/) | 最近版即可 | 套件管理與啟動 |
-| [Pi](https://github.com/badlogic/pi-mono) | 0.84.4（實測版本） | 呼叫 GLM 模型的 agent |
-| z.ai 金鑰 | — | `GLM_API_KEY`，一般付費或 Coding Plan 皆可 |
-
-確認 Pi 裝好了：
-
-```
-pi --version
-```
+| OpenAI 相容的 chat API | — | 任何提供 `POST /chat/completions` 的服務：OpenAI、z.ai、OpenRouter、Ollama、LM Studio、vLLM……；拍題要選吃圖片的模型 |
 
 ## 安裝步驟
 
@@ -28,8 +21,6 @@ pi --version
 uv sync
 
 # 2. 建立本機設定檔 .env（見下一節）
-
-# 3. 設定 Pi 的模型（見 models.json 一節）
 ```
 
 ### `.env`
@@ -37,91 +28,51 @@ uv sync
 在專案根目錄建一個 `.env` 檔（本機設定，不進版控）：
 
 ```dotenv
-GLM_API_KEY=你的金鑰
+# 模型連線：任何 OpenAI 相容的 Chat Completions API
+LLM_BASE_URL=https://api.openai.com/v1
+LLM_API_KEY=你的金鑰
+LLM_MODEL=gpt-4o-mini
 
 # 朗讀（選填）：本機 TTS 服務的網址；留空就隱藏所有朗讀按鈕
 TTS_BASE_URL=http://127.0.0.1:8880
 TTS_VOICE=zf_xiaoxiao
 ```
 
-- `GLM_API_KEY`（必填）：z.ai 金鑰。Pi 的 `models.json` 也會讀同一個環境變數。
-- `GLM_BASE_URL`（選填）：留空時系統會在啟動後自動探測四個端點，第一個回應的就用；要固定用某個端點才填。
+- `LLM_BASE_URL`（必填）：base URL，寫到 `/v1`（或該服務的對應路徑）為止；程式會自己接 `/chat/completions`。
+- `LLM_MODEL`（必填）：每次請求原樣送出的模型名稱。**拍題要選吃圖片的模型**；類題與題型卡任何 chat 模型都能用。
+- `LLM_API_KEY`（選填）：有值才帶 `Authorization: Bearer …`；本機服務不需要金鑰就留空。
 - `TTS_BASE_URL`（選填）：朗讀用的 TTS 服務（OpenAI 相容的 `/v1/audio/speech`），見 [朗讀](#朗讀選填)；沒設或服務沒開時，「聽」與「全部念」不顯示。
 - `TTS_VOICE`（選填）：語色，預設 `zf_xiaoxiao`。
 
-可填的值（label 或完整 URL 都可以）：
+沒有預設值，自己選一家服務。已知的 base URL：
 
-| label | base URL |
-|---|---|
-| `global` | `https://api.z.ai/api/paas/v4` |
-| `cn` | `https://open.bigmodel.cn/api/paas/v4` |
-| `coding-global` | `https://api.z.ai/api/coding/paas/v4` |
-| `coding-cn` | `https://open.bigmodel.cn/api/coding/paas/v4` |
+| 服務 | `LLM_BASE_URL` | 金鑰 |
+|---|---|---|
+| OpenAI | `https://api.openai.com/v1` | 需要 |
+| z.ai Coding Plan（global） | `https://api.z.ai/api/coding/paas/v4` | 需要（`LLM_MODEL=glm-5.3-flash`） |
+| z.ai Coding Plan（中國站） | `https://open.bigmodel.cn/api/coding/paas/v4` | 需要 |
+| z.ai 一般付費 | `https://api.z.ai/api/paas/v4` | 需要 |
+| OpenRouter | `https://openrouter.ai/api/v1` | 需要 |
+| Ollama | `http://127.0.0.1:11434/v1` | 不需要（要選視覺模型） |
+| LM Studio | `http://127.0.0.1:1234/v1` | 不需要 |
 
-### `models.json`
+啟動時不會實際打模型；`/api/health` 只回報有沒有設定，連不連得上要等第一次解題才知道。
 
-Pi 的內建目錄把 `glm-5.3-flash` 標成不吃圖片，所以要覆寫。編輯 Pi 的 agent 設定 `~/.pi/agent/models.json`，四個 provider 形狀一樣，只換名稱與 base URL：
+### 從 z.ai／Pi 設定遷移
 
-```json
-{
-  "providers": {
-    "zai-global": {
-      "baseUrl": "https://api.z.ai/api/paas/v4",
-      "api": "openai-completions",
-      "apiKey": "$GLM_API_KEY",
-      "models": [
-        {
-          "id": "glm-5.3-flash",
-          "input": ["text", "image"],
-          "contextWindow": 1000000,
-          "maxTokens": 16384
-        }
-      ]
-    },
-    "zai-cn": {
-      "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
-      "api": "openai-completions",
-      "apiKey": "$GLM_API_KEY",
-      "models": [
-        {
-          "id": "glm-5.3-flash",
-          "input": ["text", "image"],
-          "contextWindow": 1000000,
-          "maxTokens": 16384
-        }
-      ]
-    },
-    "zai-coding-global": {
-      "baseUrl": "https://api.z.ai/api/coding/paas/v4",
-      "api": "openai-completions",
-      "apiKey": "$GLM_API_KEY",
-      "models": [
-        {
-          "id": "glm-5.3-flash",
-          "input": ["text", "image"],
-          "contextWindow": 1000000,
-          "maxTokens": 16384
-        }
-      ]
-    },
-    "zai-coding-cn": {
-      "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4",
-      "api": "openai-completions",
-      "apiKey": "$GLM_API_KEY",
-      "models": [
-        {
-          "id": "glm-5.3-flash",
-          "input": ["text", "image"],
-          "contextWindow": 1000000,
-          "maxTokens": 16384
-        }
-      ]
-    }
-  }
-}
+舊版透過 Pi 呼叫 z.ai，用的是 `GLM_API_KEY`／`GLM_BASE_URL`；這兩個變數已經不再讀取（啟動時還看到 `GLM_API_KEY` 會在 log 提醒）。把 `.env` 改成：
+
+```dotenv
+# 舊
+GLM_API_KEY=xxx
+GLM_BASE_URL=coding-global
+# 新
+LLM_BASE_URL=https://api.z.ai/api/coding/paas/v4
+LLM_API_KEY=xxx
+LLM_MODEL=glm-5.3-flash
 ```
 
-四個都定義的好處：不管金鑰屬於哪個方案、哪個站，自動探測都找得到可用的端點。
+Pi 與 `~/.pi/agent/models.json` 都不再需要，沒有其他用途就可以移除。
 
 ## 啟動指令
 
@@ -197,7 +148,7 @@ uv run uvicorn app.main:app --reload
 ## 驗證安裝
 
 ```bash
-# 跑全部測試（179 個）
+# 跑全部測試
 uv run pytest
 
 # 檢查程式碼風格
@@ -211,9 +162,11 @@ uv run ruff format --check
 
 | 症狀 | 原因 | 處理 |
 |---|---|---|
-| `/api/health` 回 `{ok: false, reason: "missing_api_key"}` | `.env` 沒設 `GLM_API_KEY` | 在 `.env` 設好金鑰後重啟 |
-| `/api/health` 回 `endpoint: null` | 四個端點都不通（金鑰錯誤、沒額度，或 `GLM_BASE_URL` 指到不通的端點） | 檢查金鑰與額度；`GLM_BASE_URL` 有填就檢查值是否正確，或清空讓它自動探測 |
-| 解題回 503 `pi_not_found` | 找不到 `pi` 指令 | 安裝 Pi，或確認它在 PATH 上 |
+| `/api/health` 回 `{ok: false, reason: "llm_not_configured"}` | `.env` 沒設 `LLM_BASE_URL` 或 `LLM_MODEL` | 在 `.env` 設好後重啟 |
+| 解題回 502，`app_log` 說金鑰被拒（HTTP 401／403） | `LLM_API_KEY` 錯誤或沒填 | 修正金鑰後重啟 |
+| 解題回 502，`app_log` 提到 HTTP 404 | `LLM_BASE_URL` 沒寫到 `/v1` 為止，或 `LLM_MODEL` 拼錯 | 檢查這兩個值 |
+| 解題回 502，`app_log` 說服務拒絕了請求（例如不支援圖片） | 模型不吃圖片 | 換一個視覺模型 |
+| 解題回 502，`app_log` 說連不到 host | 服務沒開或網址錯 | 啟動服務，或修正 `LLM_BASE_URL` |
 | 解題回 502「agent 輸出格式不對」 | 模型兩次都沒回出合格 JSON | 再拍一次或重試；詳情看 `data/logs` 與資料庫的 `agent_call` |
 | 413 | 送出時仍超過 8 MB（縮圖失敗或不是圖片） | 換一張，或裁掉多餘的部分再拍 |
 | 電腦上按「開啟相機」沒反應 | 相機權限被拒，或瀏覽器不支援頁內相機 | 允許相機，或改用「用平板相機拍」「從照片選」 |
@@ -227,7 +180,8 @@ uv run ruff format --check
 ## 其他說明
 
 - 資料都存在本機：`data/boymath.db`（SQLite）、`data/images/`（題目照片）、`data/logs/`（應用日誌）。`data/` 不進版控。
-- `.env` 與 `~/.pi/agent/models.json` 都是本機設定、不進版控；換機器要重做。
+- `.env` 是本機設定、不進版控；換機器要重做。
+- 解題時題目照片與文字會送到 `LLM_BASE_URL` 指定的模型服務；用本機服務就不會離開這台電腦。
 - 每次解題呼叫都記進資料庫的 `agent_call` 表（含完整輸入與輸出），出問題可以直接查。
 - 刪除題目會一起刪掉 `data/images/` 的照片與 `solution_step`，並寫一筆 `app_log`；`agent_call` 會保留（內含題目文字）。
 - 教學層分三層：題型卡（`pattern.guide_json`，同一個題型重複用）、題目思考（`problem.thinking_json`）、每拍為什麼（`solution_step.why`）。題型卡可以在題庫按「編輯」修改或按「重新生成」換一版；舊資料的「未分類題型」可以按「改名」換成真正的題型。
