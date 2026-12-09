@@ -161,6 +161,18 @@ with sync_playwright() as p:
     page.on("dialog", lambda dialog: dialog.accept())
     page.goto(BASE, wait_until="networkidle")
 
+    # spec 0014 起 resolve 不認識的名稱一律進「其他」；先建好大分類，
+    # 下載檔名與後續斷言才針對預期的分類。
+    page.evaluate(
+        """async () => {
+          await fetch('/api/categories', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: '因數與倍數' }),
+          });
+        }"""
+    )
+
     # 1. 先拍一題，讓題庫有大分類、題型與題型卡
     page.click('[data-open="upload"]')
     page.wait_for_selector("#panel-upload:not(.hidden)")

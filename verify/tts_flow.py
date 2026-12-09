@@ -133,8 +133,9 @@ with sync_playwright() as p:
     page.evaluate("document.querySelector('#panel-upload').scrollTop = 0")
     page.screenshot(path=SHOTS / "01-speak-buttons.png")
 
-    # 存進題庫，才考得到類題
-    page.fill("#categoryInput", "因數與倍數")
+    # 存進題庫，才考得到類題；spec 0014 起命名卡是主題 select＋題型 input，
+    # FakeSolver 的題目收斂到「其他」
+    page.select_option("#categorySelect", label="其他")
     page.fill("#patternInput", "最大公因數")
     page.click("#btnSave")
     page.wait_for_function("document.querySelector('#btnSave').textContent === '已存入'", timeout=8000)
