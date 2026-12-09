@@ -76,8 +76,9 @@ with sync_playwright() as p:
     assert page.locator("#btnSave").inner_text() == "存進題庫"
     assert not page.locator("#btnSave").is_disabled()
     watch_steps(page)
-    page.fill("#categoryInput", "分數四則運算")
-    page.fill("#patternInput", "部分的部分（兩層分率）")
+    # spec 0014 起命名卡是「主題 select＋題型 input」；FakeSolver 的題目收斂到「其他」
+    page.select_option("#categorySelect", label="其他")
+    page.fill("#patternInput", "最大公因數")
     page.evaluate("document.querySelector('#panel-upload').scrollTop = 0")
     page.screenshot(path=SHOTS / "01-result-with-discard.png")
     page.click("#btnSave")
@@ -94,8 +95,8 @@ with sync_playwright() as p:
     assert not page.locator("#btnSave").is_disabled()
     assert "opacity-60" not in (page.get_attribute("#btnSave", "class") or "")
     watch_steps(page)
-    page.fill("#categoryInput", "因數與倍數")
-    page.fill("#patternInput", "最大公因數")
+    page.select_option("#categorySelect", label="其他")
+    page.fill("#patternInput", "最小公倍數")
     page.click("#btnSave")
     page.wait_for_function(
         "document.querySelector('#btnSave').textContent === '已存入'", timeout=8000

@@ -71,6 +71,20 @@ with sync_playwright() as p:
     page.on("pageerror", lambda error: errors.append(f"PAGEERROR {error}"))
     page.goto(BASE, wait_until="networkidle")
 
+    # spec 0014 起 resolve 不認識的名稱一律進「其他」；先建好兩個大分類，
+    # FakeSolver 的題目與改題型才收斂得到預期的分類。
+    page.evaluate(
+        """async () => {
+          for (const name of ['因數與倍數', '公因數與公倍數']) {
+            await fetch('/api/categories', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ name }),
+            });
+          }
+        }"""
+    )
+
     # 準備兩題；第二題改到另一個大分類，造成兩個大分類各有一個同名題型
     page.click('[data-open="upload"]')
     upload(page)
