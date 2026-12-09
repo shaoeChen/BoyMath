@@ -2,7 +2,7 @@
 
 ## 目前狀態
 
-spec 0001（MVP）、spec 0002（類題看解題過程）、spec 0003（教學層）、spec 0004（大分類與題型兩層）、spec 0005（大分類合併）、spec 0006（刪除題目）、spec 0007（拍題流程修正與「不要這題」）、spec 0008（題庫整理）、spec 0009（回最上面）、spec 0010（各面板的 sticky 標題列）、spec 0011（區網平板使用）、spec 0012（分享包）、spec 0013（朗讀）都已完成。spec 0019（開源釋出）進行中：MIT 授權、英文 README 與 GitHub 社群檔案已就位，待發佈與 CI 驗證（[spec 0019](specs/0019-開源釋出.md)）。題型卡掛在「題型 pattern」，不是掛在「大分類 category」；解題輸出仍含題目思考與每拍為什麼，`math` 分數一律用 `\dfrac`。
+spec 0001（MVP）、spec 0002（類題看解題過程）、spec 0003（教學層）、spec 0004（大分類與題型兩層）、spec 0005（大分類合併）、spec 0006（刪除題目）、spec 0007（拍題流程修正與「不要這題」）、spec 0008（題庫整理）、spec 0009（回最上面）、spec 0010（各面板的 sticky 標題列）、spec 0011（區網平板使用）、spec 0012（分享包）、spec 0013（朗讀）都已完成。spec 0019（開源釋出）進行中：MIT 授權、英文 README 與 GitHub 社群檔案已就位，待發佈與 CI 驗證（[spec 0019](specs/0019-開源釋出.md)）。spec 0020（模型連線改走 OpenAI 相容 API）程式與文件已完成，待實機冒煙：模型呼叫不再經過 Pi，改由 `app/agent/llm_client.py` 直接打 `LLM_BASE_URL`（[ADR 0013](adr/0013-模型連線改走OpenAI相容API.md)）。題型卡掛在「題型 pattern」，不是掛在「大分類 category」；解題輸出仍含題目思考與每拍為什麼，`math` 分數一律用 `\dfrac`。
 
 朗讀（TTS）走後端代理：TTS 服務（Docker 的 Kokoro）只綁 `127.0.0.1`，瀏覽器一律打 `POST /api/speech`，由 `app/speech.py` 轉過去；`.env` 沒設 `TTS_BASE_URL` 時「聽」與「全部念」不顯示，見 [spec 0013](specs/0013-朗讀.md)。
 
@@ -41,9 +41,8 @@ BoyMath/
 │   ├── speech.py             # 朗讀（TTS）客戶端：代理呼叫、健康檢查與記憶體快取
 │   ├── agent/
 │   │   ├── errors.py         # solver 的例外型別
-│   │   ├── service.py        # Solver 介面、FakeSolver、PiSolver
-│   │   ├── providers.py      # 四個 z.ai 端點探測與快取
-│   │   ├── pi_client.py      # 起 Pi 子行程、送 prompt、讀 RPC 事件
+│   │   ├── service.py        # Solver 介面、FakeSolver、LlmSolver
+│   │   ├── llm_client.py     # 模型連線：OpenAI 相容 Chat Completions 呼叫與錯誤分類
 │   │   ├── prompts.py        # 解題、題型卡、出題與類題講解的 prompt
 │   │   └── recorder.py       # 包住 agent 呼叫，成敗都留 agent_call
 │   ├── routers/
@@ -75,7 +74,7 @@ BoyMath/
 瀏覽器（原生 JS + Tailwind CDN + KaTeX）
    │  fetch JSON / multipart
 FastAPI ──┬── SQLite（data/boymath.db）
-          └── Solver ── PiSolver（預設）── providers.resolve() ── pi --mode rpc --provider zai-* ── z.ai
+          └── Solver ── LlmSolver（預設）── llm_client.chat() ── POST {LLM_BASE_URL}/chat/completions ── 任何 OpenAI 相容服務
                      └── FakeSolver（測試與沒有金鑰時用）
 ```
 
@@ -101,7 +100,7 @@ FastAPI ──┬── SQLite（data/boymath.db）
 
 ## 開發指令
 
-第一次啟動前，把 `GLM_API_KEY` 填進 `.env`（`app/config.py` 啟動時會自動載入成環境變數）。`GLM_BASE_URL` 可以留空（啟動時自動探測四個端點），或填 `global`、`cn`、`coding-global`、`coding-cn` 其中一個，也可以用完整 URL 指定。Pi 用 npm 全域安裝；`models.json` 放在 `~/.pi/agent/models.json`，四個 z.ai provider 的內容見 [spec 0001 §2.4](specs/0001-mvp.md#24-pi-模型設定)，這是本機設定、不進版控。
+第一次啟動前，在 `.env` 填好模型連線：`LLM_BASE_URL`、`LLM_MODEL`（必填）與 `LLM_API_KEY`（本機服務可空），`app/config.py` 啟動時會載入。拍題需要吃圖片的模型。常見服務的寫法見 README 與 [spec 0020 §2.2](specs/0020-模型連線改走OpenAI相容API.md#22-設定面env)。
 
 ```bash
 uv sync

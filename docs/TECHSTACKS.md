@@ -9,8 +9,7 @@
 | 前端數學排版 | KaTeX | 0.16.9 CDN | 無 | 無 | 手動驗證 |
 | 後端 | FastAPI + uvicorn | 最新穩定版 | uv | ruff | pytest |
 | 資料庫 | SQLite（標準庫 `sqlite3`） | Python 內建 | — | ruff | pytest |
-| Agent | Pi | 0.84.4 | 全域安裝（npm） | — | 假的 RPC 輸出 |
-| 模型 | z.ai GLM-5.3-Flash | — | — | — | — |
+| 模型連線 | 任何 OpenAI Chat Completions 相容服務（`httpx` 直接呼叫） | — | — | — | `httpx.MockTransport` |
 | Python | CPython | 3.13 | uv | — | — |
 
 ## 後端
@@ -43,12 +42,13 @@ uv run uvicorn app.main:app --reload
 - 需要 `npm install playwright`（Python 腳本用系統 Python 的 playwright），屬於開發輔助，不是系統的一部分；`verify/` 與 `.tmp/` 不在 `ruff` 範圍。
 - 每次改前端都應該跑一次，確認沒有 console error。
 
-## Agent
+## 模型連線
 
-- Pi 以 RPC 模式由後端以子行程啟動：`pi --mode rpc --no-session --no-tools --no-context-files --no-extensions --no-skills --offline --provider <zai-*> --model glm-5.3-flash`；只把它當成會看圖的文字模型，不讓它拿到工具或專案設定。
-- 四個 z.ai 端點（global／cn × 一般／Coding Plan）都寫在 `~/.pi/agent/models.json`，對應的 Pi provider 是 `zai-global`、`zai-cn`、`zai-coding-global`、`zai-coding-cn`；啟動時用最小的 chat 請求探測，第一個能用的就快取，`GLM_BASE_URL` 有填就跳過探測。內容見 [spec 0001](specs/0001-mvp.md#24-pi-模型設定)。
-- 金鑰只從環境變數 `GLM_API_KEY` 讀取；本機開發把它填在 `.env`（已列入 `.gitignore`），不寫進程式碼、測試或版控。
-- 測試時不呼叫真的模型：用假的 runner、假的 RPC 事件字串與 `httpx.MockTransport` 餵給驗證層。
+- 後端用 `httpx` 直接呼叫 `POST {LLM_BASE_URL}/chat/completions`（`app/agent/llm_client.py`），只送 `model`、`messages`、`stream: false`；圖片用 `image_url` 的 data URL。不再使用 Pi，見 [ADR 0013](adr/0013-模型連線改走OpenAI相容API.md)。
+- 設定只有三個環境變數：`LLM_BASE_URL`、`LLM_MODEL`（必填）、`LLM_API_KEY`（可空，本機服務不需要）；沒有預設值，也不在啟動時探測。常見服務的 base URL 見 [spec 0020](specs/0020-模型連線改走OpenAI相容API.md#22-設定面env)。
+- 逾時固定 120 秒（`config.LLM_TIMEOUT_SECONDS`）；不做 HTTP 層自動重試，驗證失敗重試一次。
+- 金鑰只從環境變數讀取；本機開發填在 `.env`（已列入 `.gitignore`），不寫進程式碼、測試或版控，也不得出現在 log 與錯誤訊息。
+- 測試時不呼叫真的模型：用假的 runner 與 `httpx.MockTransport`。
 
 ## 資料庫
 

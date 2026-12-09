@@ -36,13 +36,13 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: "OS, Python, uv, Pi version (`pi --version`), model endpoint, and browser/device."
+      description: "OS, Python, uv, model service host and model id (never the API key), and browser/device."
       placeholder: |
         OS: Windows 11
         Python: 3.13.x
         uv: 0.x.x
-        Pi: 0.84.4
-        Model endpoint: global / cn / coding-global / coding-cn
+        Model service: api.openai.com / api.z.ai / 127.0.0.1:11434 (Ollama)
+        Model: gpt-4o-mini
         Browser/device: Chrome on desktop / Safari on iPad
     validations:
       required: true

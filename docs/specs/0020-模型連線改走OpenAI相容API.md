@@ -118,7 +118,7 @@ routers/* ── LlmSolver（service.py）── llm_client.chat() ── httpx 
 
 | 模組 | 改動 |
 |---|---|
-| `app/config.py` | 新增 `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL`、`LLM_TIMEOUT_SECONDS`；刪除 `MODEL_PROVIDER`、`MODEL_ID`、`PI_BIN`、`PI_RPC_ARGS`、`PI_TIMEOUT_SECONDS`、`PROBE_TIMEOUT_SECONDS`；新增 `def llm_configured() -> bool` 或等價常數 |
+| `app/config.py` | 新增 `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL`、`LLM_TIMEOUT_SECONDS`；刪除 `MODEL_PROVIDER`、`MODEL_ID`、`PI_BIN`、`PI_RPC_ARGS`、`PI_TIMEOUT_SECONDS`、`PROBE_TIMEOUT_SECONDS`。「有沒有設定」的判斷放在 `llm_client.configured()`（呼叫時才讀 `config`，測試可以 monkeypatch） |
 | `app/agent/errors.py` | 新增 `LlmNotConfiguredError(SolverError)`、`LlmError(SolverError)`；刪除 `MissingApiKeyError`、`PiError`、`PiNotFoundError` |
 | `app/agent/service.py` | `PiSolver` 改名 `LlmSolver`，預設 runner 改 `llm_client.chat`；錯誤訊息「Pi 兩次……」改「模型兩次……」；`asyncio.Lock` 保留（單機單使用者，也避免撞到雲端方案的併發上限） |
 | `app/agent/recorder.py` | `agent_call.model` 改寫 `<LLM_BASE_URL 的 host>/<LLM_MODEL>`，例如 `api.z.ai/glm-5.3-flash`；舊資料不回填 |
@@ -181,7 +181,7 @@ LLM_MODEL=glm-5.3-flash
 - `tests/test_llm_solver.py`（由 `test_pi_solver.py` 改名）：重試、驗證邏輯照舊。
 - `tests/test_failures.py`：`llm_not_configured` 回 503 並寫 `app_log`；刪除 `pi_not_found` 測試。
 - `tests/test_api.py`：health 已設定／未設定兩種回應。
-- 新增一條守門測試 `test_app_code_has_no_pi_or_glm_references`：掃 `app/` 下不得出現 `GLM_`、`pi_client`、`zai-`，防止殘留（憲章 §4：能用程式檢查的規則做成測試）。
+- 新增一條守門測試 `test_app_code_has_no_pi_or_zai_references`：掃 `app/` 下不得出現 `pi_client`、`zai-`、`PiSolver`、`providers.resolver`；`GLM_` 只允許出現在 `app/main.py` 的遷移提示，防止殘留（憲章 §4：能用程式檢查的規則做成測試）。
 
 ## 3. 不做範圍（out of scope）
 
@@ -217,7 +217,7 @@ LLM_MODEL=glm-5.3-flash
 
 - 只改 `.env` 的三個 `LLM_*` 就能在 z.ai Coding Plan 與至少一個非 z.ai 服務之間切換，不需改程式碼、不需 Pi、不需 `models.json`。
 - `LLM_API_KEY` 空白時請求不帶 `Authorization`。
-- `app/` 不再有 `GLM_`、`pi_client`、`zai-` 的引用；`app/agent/providers.py` 與 `pi_client.py` 已刪除；守門測試通過。
+- `app/` 不再有 `pi_client`、`zai-` 的引用，`GLM_` 只剩 `main.py` 的遷移提示；`app/agent/providers.py` 與 `pi_client.py` 已刪除；守門測試通過。
 - `uv sync --no-dev` 後應用程式可以啟動。
 - `uv run ruff check .`、`uv run ruff format --check .`、`uv run pytest` 全過；CI 綠燈。
 - 朗讀、分享包、題庫整理、驗收的既有測試不需修改即通過。
@@ -255,3 +255,16 @@ BoyMath 呼叫語言模型的目的地與身分，由 `LLM_BASE_URL`、`LLM_API_
 - 「agent 呼叫紀錄 agent_call」對應由 `app/agent/pi_client.py` 改為 `app/agent/recorder.py`、`app/agent/llm_client.py`。
 
 程式識別名稱中英對照（隨詞條寫入）：`LlmSolver`、`llm_client.chat`、`LlmError`、`LlmNotConfiguredError`、`llm_not_configured`。
+
+## 9. 實作紀錄（2026-12-09）
+
+| # | 狀態 | 證據 |
+|---|---|---|
+| 1 | 完成 | ADR 0013 已核准；`GLOSSARY.md` 加入「模型連線 llm_connection」，修改 solver、agent_call 詞條 |
+| 2–8 | 完成 | `uv run ruff check .`、`uv run ruff format --check .` 全過；`uv run pytest` 229 passed；`uv run --no-dev python -c "import app.main"` 成功 |
+| 9–10 | 完成 | `app.js` 改用 `llm_not_configured`；8 支 `verify/serve_*.py` 改設 `LLM_*` 為空。8 組 verify flow：`delete_flow`、`backtotop_flow`、`math_text_flow`、`lan_flow` 通過；`capture_flow`、`library_flow`、`bundle_flow`、`tts_flow` 失敗，但在改動前的 commit `c9f1f02` 以同樣錯誤失敗（介面已變，與本 spec 無關），已記入 `IDEAS.md` |
+| 11–12 | 完成 | README 英中、`.env.example`、`CONTRIBUTING.md`、`SECURITY.md`、`CHANGELOG.md`、bug 模板、`TECHSTACKS.md`、`STRUCTURE.md`、`CODING_STANDARDS.md`、`IDEAS.md` |
+| 13 | **未做** | 需要使用者提供真的金鑰或本機服務做實機冒煙 |
+| 14 | 未做 | 等第 13 項完成後移入 `HISTORY.md` |
+
+實作中的小決定（spec 範圍內、不影響行為）：「已設定」判斷放 `llm_client.configured()` 而非 `config`；錯誤訊息擷取上限 `config.LLM_ERROR_DETAIL_CHARS = 200`；服務錯誤訊息裡若夾著金鑰，往外傳前以 `***` 遮蔽。
