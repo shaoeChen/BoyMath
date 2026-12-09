@@ -9,4 +9,3 @@
 - 匯入紀錄與批次復原：記住每次匯入的題目，匯錯時可以一次刪掉整批（現在只能逐題刪）。
 - 依任務選不同模型：拍題用視覺模型、出類題與題型卡用便宜的文字模型；或設定多組模型連線，失敗時切換備援（spec 0020 不做）。
 - 開放 `LLM_TIMEOUT_SECONDS` 給 CPU 跑的本機慢模型（spec 0020 固定 120 秒）。
-- `verify/` 的 `capture_flow.py`、`library_flow.py`、`tts_flow.py`、`bundle_flow.py` 已經跟不上現在的介面（找不到 `#categoryInput`、FakeSolver 的題目進「其他」），spec 0020 之前就失敗，需要更新。

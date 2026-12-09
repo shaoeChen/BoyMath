@@ -486,3 +486,27 @@ uff format --check . 全過。
 - 單態驗收分不清「看過但錯」與「還沒看過」；日後若需雙態，`accepted_at` 欄位可直接擴充。
 - 解題步驟不落地；重播舊題的解題過程需再打一次 agent（僅 session 內快取）。
 
+## spec 0020：模型連線改走 OpenAI 相容 API
+
+- 完成日期：2026-12-09
+- 驗收：2026-12-09 owner 實機冒煙驗收通過（地端接入驗收），結案
+- 來源：[spec 0020：模型連線改走 OpenAI 相容 API](specs/0020-模型連線改走OpenAI相容API.md)（14 個工作項目全部完成）
+- 相關決策：[ADR 0013：模型連線改走 OpenAI 相容 API](adr/0013-模型連線改走OpenAI相容API.md)
+
+### 內容摘要
+
+- 移除 Pi RPC 與 z.ai 端點探測；模型連線改成 `.env` 的 `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL` 三項，任何提供 OpenAI Chat Completions 相容介面的服務都能接；`models.json` 不再使用。
+- 新增 `app/agent/llm_client.py`（httpx、逾時固定 120 秒、Pydantic 嚴格驗證、失敗重試一次、服務錯誤訊息夾帶金鑰時以 `***` 遮蔽）；`PiSolver` → `LlmSolver`；`providers.py`、`pi_client.py` 與對應測試刪除，守門測試防止回流。
+- `LLM_API_KEY` 留空時請求不帶 `Authorization`（Ollama／LM Studio 等本機服務）；`agent_call.model` 記錄 `<host>/<model>`。
+- 舊 `GLM_API_KEY`／`GLM_BASE_URL` 不再讀取，偵測到時啟動 log 給遷移提示；新 reason `llm_not_configured`（503），`missing_api_key`、`pi_not_found` 移除。
+- README 英中、`.env.example`、`CONTRIBUTING.md`、`SECURITY.md`、`CHANGELOG.md`（標出 breaking change）更新；`docs/TECHSTACKS.md`、`STRUCTURE.md`、`CODING_STANDARDS.md` #17、`IDEAS.md` 同步。
+
+### 最終驗證
+
+- `uv run pytest -q`：229 passed；`ruff check .`、`ruff format --check .` 全過；`uv run --no-dev python -c "import app.main"` 成功。
+- 實機冒煙（工作項目 13）：2026-12-09 owner 驗收通過（地端接入驗收）。
+
+### 收尾紀錄（2026-12-09）
+
+- 四個 verify 腳本（`capture_flow`、`library_flow`、`bundle_flow`、`tts_flow`）在本 spec 之前就因介面變更過期（原名見 `IDEAS.md`）：spec 0014 把命名卡從 `#categoryInput` 改成主題 select＋題型 input，且 `resolve_category` 讓不認識的分類名稱一律進「其他」，FakeSolver 的題目因此收斂到「其他」而不是腳本假設的分類。收尾時適配新 UI：拍題／朗讀腳本改存到「其他」底下的題型，題庫／分享包腳本先建好大分類再拍題，讓名稱收斂到預期分類；修後 8 組 verify flow 全過。
+

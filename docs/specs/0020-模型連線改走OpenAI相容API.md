@@ -1,6 +1,6 @@
 # spec 0020：模型連線改走 OpenAI 相容 API
 
-- 狀態：進行中（2026-12-09）。使用者 2026-12-09 在 Orca 聊天核准 [ADR 0013](../adr/0013-模型連線改走OpenAI相容API.md)、§7 Q1–Q5（全部照建議）與 §8 新詞彙。
+- 狀態：已完成（2026-12-09；實機冒煙經 owner 驗收通過，見 [HISTORY.md](../HISTORY.md)）。使用者 2026-12-09 在 Orca 聊天核准 [ADR 0013](../adr/0013-模型連線改走OpenAI相容API.md)、§7 Q1–Q5（全部照建議）與 §8 新詞彙。
 - 來源：2026-12-09 使用者需求「LLM 連接只能用 z.ai coding plan，改成任何 OpenAI 相容的 API 路由（可設定 base URL、API key 就能接上）」。
 - 相關決策：[ADR 0013：模型連線改走 OpenAI 相容 API](../adr/0013-模型連線改走OpenAI相容API.md)（已核准）；取代 [spec 0001](0001-mvp.md) §2.3、§2.4。
 
@@ -264,7 +264,7 @@ BoyMath 呼叫語言模型的目的地與身分，由 `LLM_BASE_URL`、`LLM_API_
 | 2–8 | 完成 | `uv run ruff check .`、`uv run ruff format --check .` 全過；`uv run pytest` 229 passed；`uv run --no-dev python -c "import app.main"` 成功 |
 | 9–10 | 完成 | `app.js` 改用 `llm_not_configured`；8 支 `verify/serve_*.py` 改設 `LLM_*` 為空。8 組 verify flow：`delete_flow`、`backtotop_flow`、`math_text_flow`、`lan_flow` 通過；`capture_flow`、`library_flow`、`bundle_flow`、`tts_flow` 失敗，但在改動前的 commit `c9f1f02` 以同樣錯誤失敗（介面已變，與本 spec 無關），已記入 `IDEAS.md` |
 | 11–12 | 完成 | README 英中、`.env.example`、`CONTRIBUTING.md`、`SECURITY.md`、`CHANGELOG.md`、bug 模板、`TECHSTACKS.md`、`STRUCTURE.md`、`CODING_STANDARDS.md`、`IDEAS.md` |
-| 13 | **未做** | 需要使用者提供真的金鑰或本機服務做實機冒煙 |
-| 14 | 未做 | 等第 13 項完成後移入 `HISTORY.md` |
+| 13 | 完成 | 2026-12-09 實機冒煙由 owner 執行並驗收通過（地端接入驗收） |
+| 14 | 完成 | 2026-12-09 已移入 `HISTORY.md` |
 
 實作中的小決定（spec 範圍內、不影響行為）：「已設定」判斷放 `llm_client.configured()` 而非 `config`；錯誤訊息擷取上限 `config.LLM_ERROR_DETAIL_CHARS = 200`；服務錯誤訊息裡若夾著金鑰，往外傳前以 `***` 遮蔽。
