@@ -1,7 +1,7 @@
 """解題服務：把題目交給 agent，取回驗證過的結果。
 
-FakeSolver 讓測試與沒有金鑰的環境也能把整條流程跑完；PiSolver 是真的實作，
-透過 Pi 的 RPC 模式呼叫模型。
+FakeSolver 讓測試與沒有設定模型連線的環境也能把整條流程跑完；LlmSolver 是真的實作，
+透過 OpenAI 相容的 Chat Completions 呼叫模型（ADR 0013）。
 """
 
 from __future__ import annotations
@@ -13,8 +13,8 @@ from collections.abc import Awaitable, Callable, Sequence
 from typing import Protocol
 
 from app.agent import prompts
-from app.agent.errors import MissingApiKeyError, PiError, PiNotFoundError, SolverError
-from app.agent.pi_client import ImagePart, run_pi
+from app.agent.errors import LlmError, LlmNotConfiguredError, SolverError
+from app.agent.llm_client import ImagePart, chat
 from app.schema import (
     PatternGuide,
     PracticeItem,
@@ -26,10 +26,9 @@ from app.schema import (
 
 __all__ = [
     "FakeSolver",
-    "MissingApiKeyError",
-    "PiError",
-    "PiNotFoundError",
-    "PiSolver",
+    "LlmError",
+    "LlmNotConfiguredError",
+    "LlmSolver",
     "Solver",
     "SolverError",
 ]
@@ -238,10 +237,10 @@ def _parse_pattern_guide(reply: str) -> tuple[PatternGuide | None, str | None]:
         return None, str(exc)
 
 
-class PiSolver:
-    """真的呼叫 Pi，兩次驗證不過就把錯誤往外丟。"""
+class LlmSolver:
+    """真的呼叫模型連線，兩次驗證不過就把錯誤往外丟。"""
 
-    def __init__(self, runner: Runner = run_pi) -> None:
+    def __init__(self, runner: Runner = chat) -> None:
         """用指定的 runner 送 prompt；測試會換成假的 runner。"""
         self._runner = runner
         self._lock = asyncio.Lock()
@@ -262,7 +261,7 @@ class PiSolver:
         solution, second_error = _parse_solution(reply)
         if solution is not None:
             return solution
-        raise SolverError(f"Pi 兩次輸出都不合格：{second_error}")
+        raise SolverError(f"模型兩次輸出都不合格：{second_error}")
 
     async def generate_practice(self, pattern_name: str, count: int) -> list[PracticeItem]:
         """依題型生成指定數量的類題。"""
@@ -277,7 +276,7 @@ class PiSolver:
         items, second_error = _parse_items(reply, count)
         if items is not None:
             return items
-        raise SolverError(f"Pi 兩次出的類題都不合格：{second_error}")
+        raise SolverError(f"模型兩次出的類題都不合格：{second_error}")
 
     async def solve_practice(self, problem_text: str, answer: str | None) -> list[Step]:
         """講解一道類題，取回驗證過的步驟。"""
@@ -292,7 +291,7 @@ class PiSolver:
         solution, second_error = _parse_practice_solution(reply)
         if solution is not None:
             return solution.steps
-        raise SolverError(f"Pi 兩次都沒把這題講清楚：{second_error}")
+        raise SolverError(f"模型兩次都沒把這題講清楚：{second_error}")
 
     async def generate_pattern_guide(
         self, category_name: str, pattern_name: str, example_text: str
@@ -309,7 +308,7 @@ class PiSolver:
         guide, second_error = _parse_pattern_guide(reply)
         if guide is not None:
             return guide
-        raise SolverError(f"Pi 兩次寫的題型卡都不合格：{second_error}")
+        raise SolverError(f"模型兩次寫的題型卡都不合格：{second_error}")
 
     async def _ask(self, message: str, images: Sequence[ImagePart]) -> str:
         async with self._lock:

@@ -14,17 +14,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import config, db, speech
-from app.agent import providers
 from app.agent.service import FakeSolver
 from app.deps import get_solver
 from app.main import app
 
 MP3_BYTES = b"ID3" + b"\x00" * 64
-
-
-async def _fixed_endpoint():
-    """測試不要真的去探測端點，直接給第一個。"""
-    return providers.ENDPOINTS[0]
 
 
 class _FakeTtsHandler(BaseHTTPRequestHandler):
@@ -90,7 +84,6 @@ def client(
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "test.db")
     monkeypatch.setattr(config, "IMAGE_DIR", tmp_path / "images")
     monkeypatch.setattr(config, "TTS_BASE_URL", f"http://127.0.0.1:{tts_server.server_address[1]}")
-    monkeypatch.setattr(providers.resolver, "resolve", _fixed_endpoint)
     app.dependency_overrides[get_solver] = FakeSolver
     try:
         with TestClient(app) as test_client:

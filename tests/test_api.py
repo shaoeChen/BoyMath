@@ -10,7 +10,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import config, db, images
-from app.agent import providers
 from app.agent.service import FakeSolver
 from app.deps import get_solver
 from app.main import app
@@ -30,17 +29,11 @@ CUSTOM_GUIDE = {
 }
 
 
-async def _fixed_endpoint():
-    """測試不要真的去探測端點，直接給第一個。"""
-    return providers.ENDPOINTS[0]
-
-
 @pytest.fixture
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     """把資料庫與圖片目錄換到暫存位置，並用假 solver 啟動 app。"""
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "test.db")
     monkeypatch.setattr(config, "IMAGE_DIR", tmp_path / "images")
-    monkeypatch.setattr(providers.resolver, "resolve", _fixed_endpoint)
     app.dependency_overrides[get_solver] = FakeSolver
     try:
         with TestClient(app) as test_client:
@@ -69,22 +62,33 @@ def _image_files() -> list[Path]:
 
 
 def test_health_reports_configured_model(client: TestClient, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("GLM_API_KEY", "test-key")
+    monkeypatch.setattr(config, "LLM_BASE_URL", "https://api.example.com/v1")
+    monkeypatch.setattr(config, "LLM_MODEL", "vision-model")
 
     response = client.get("/api/health")
 
     assert response.status_code == 200
+    assert response.json() == {"ok": True, "model": "vision-model", "host": "api.example.com"}
+
+
+def test_health_reports_llm_not_configured(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(config, "LLM_BASE_URL", "")
+    monkeypatch.setattr(config, "LLM_MODEL", "")
+
+    response = client.get("/api/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": False, "reason": "llm_not_configured"}
+
+
+def test_health_does_not_require_api_key(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(config, "LLM_BASE_URL", "http://127.0.0.1:11434/v1")
+    monkeypatch.setattr(config, "LLM_MODEL", "local-vision")
+    monkeypatch.setattr(config, "LLM_API_KEY", "")
+
+    response = client.get("/api/health")
+
     assert response.json()["ok"] is True
-    assert response.json()["model"] == "zai/glm-5.3-flash"
-
-
-def test_health_reports_missing_key(client: TestClient, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.delenv("GLM_API_KEY", raising=False)
-
-    response = client.get("/api/health")
-
-    assert response.status_code == 200
-    assert response.json() == {"ok": False, "reason": "missing_api_key"}
 
 
 def test_upload_problem_returns_category_pattern_and_guide(client: TestClient):
@@ -925,7 +929,6 @@ def test_upload_passes_known_categories_to_solver(tmp_path: Path, monkeypatch: p
     """拍題時 solver 要收到題庫既有的大分類與題型，prompt 才收得住命名。"""
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "test.db")
     monkeypatch.setattr(config, "IMAGE_DIR", tmp_path / "images")
-    monkeypatch.setattr(providers.resolver, "resolve", _fixed_endpoint)
     calls: list[tuple[bytes, str, list[tuple[str, list[str]]]]] = []
 
     class SpySolver(FakeSolver):

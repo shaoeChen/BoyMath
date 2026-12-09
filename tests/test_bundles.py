@@ -9,7 +9,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import bundle, config, db, images
-from app.agent import providers
 from app.agent.service import FakeSolver
 from app.deps import get_solver
 from app.main import app
@@ -45,17 +44,11 @@ GUIDE = {
 PROBLEM_TEXT = "一袋糖果的 2/3 是 12 顆，這袋糖果有幾顆？"
 
 
-async def _fixed_endpoint():
-    """測試不要真的去探測端點。"""
-    return providers.ENDPOINTS[0]
-
-
 @pytest.fixture
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     """把資料庫與圖片目錄換到暫存位置，並用假 solver 啟動 app。"""
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "test.db")
     monkeypatch.setattr(config, "IMAGE_DIR", tmp_path / "images")
-    monkeypatch.setattr(providers.resolver, "resolve", _fixed_endpoint)
     app.dependency_overrides[get_solver] = FakeSolver
     try:
         with TestClient(app) as test_client:

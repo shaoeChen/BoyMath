@@ -7,8 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import config, db
-from app.agent import providers
-from app.agent.service import MissingApiKeyError, PiNotFoundError, SolverError
+from app.agent.service import LlmNotConfiguredError, SolverError
 from app.deps import get_solver
 from app.main import app
 
@@ -17,11 +16,6 @@ PNG_BYTES = (
     b"\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00"
     b"\x00\x00IEND\xaeB`\x82"
 )
-
-
-async def _fixed_endpoint():
-    """測試不要真的去探測端點，直接給第一個。"""
-    return providers.ENDPOINTS[0]
 
 
 class BrokenSolver:
@@ -46,55 +40,32 @@ class BrokenSolver:
         raise SolverError("agent 回了看不懂的東西")
 
 
-class NoKeySolver:
-    """沒有金鑰的 solver，用來驗證 503 與提示。"""
+class NotConfiguredSolver:
+    """模型連線沒設定的 solver，用來驗證 503 與提示。"""
 
     async def solve(self, image: bytes, mime_type: str, known: Sequence[tuple[str, Sequence[str]]]):
         del image, mime_type, known
-        raise MissingApiKeyError("沒有設定 GLM_API_KEY")
+        raise LlmNotConfiguredError("還沒設定模型連線")
 
     async def generate_practice(self, pattern_name: str, count: int):
         del pattern_name, count
-        raise MissingApiKeyError("沒有設定 GLM_API_KEY")
+        raise LlmNotConfiguredError("還沒設定模型連線")
 
     async def solve_practice(self, problem_text: str, answer: str | None):
         del problem_text, answer
-        raise MissingApiKeyError("沒有設定 GLM_API_KEY")
+        raise LlmNotConfiguredError("還沒設定模型連線")
 
     async def generate_pattern_guide(
         self, category_name: str, pattern_name: str, example_text: str
     ):
         del category_name, pattern_name, example_text
-        raise MissingApiKeyError("沒有設定 GLM_API_KEY")
-
-
-class NoPiSolver:
-    """找不到 Pi 的 solver，用來驗證 503 與提示。"""
-
-    async def solve(self, image: bytes, mime_type: str, known: Sequence[tuple[str, Sequence[str]]]):
-        del image, mime_type, known
-        raise PiNotFoundError("找不到 pi，請先安裝 Pi")
-
-    async def generate_practice(self, pattern_name: str, count: int):
-        del pattern_name, count
-        raise PiNotFoundError("找不到 pi，請先安裝 Pi")
-
-    async def solve_practice(self, problem_text: str, answer: str | None):
-        del problem_text, answer
-        raise PiNotFoundError("找不到 pi，請先安裝 Pi")
-
-    async def generate_pattern_guide(
-        self, category_name: str, pattern_name: str, example_text: str
-    ):
-        del category_name, pattern_name, example_text
-        raise PiNotFoundError("找不到 pi，請先安裝 Pi")
+        raise LlmNotConfiguredError("還沒設定模型連線")
 
 
 @pytest.fixture
 def failing_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "test.db")
     monkeypatch.setattr(config, "IMAGE_DIR", tmp_path / "images")
-    monkeypatch.setattr(providers.resolver, "resolve", _fixed_endpoint)
     app.dependency_overrides[get_solver] = BrokenSolver
     try:
         with TestClient(app) as test_client:
@@ -136,11 +107,10 @@ def test_empty_image_is_rejected(failing_client: TestClient):
     assert response.json()["detail"]["reason"] == "empty_image"
 
 
-def test_missing_api_key_returns_503(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_solve_without_llm_connection_returns_503(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "test.db")
     monkeypatch.setattr(config, "IMAGE_DIR", tmp_path / "images")
-    monkeypatch.setattr(providers.resolver, "resolve", _fixed_endpoint)
-    app.dependency_overrides[get_solver] = NoKeySolver
+    app.dependency_overrides[get_solver] = NotConfiguredSolver
     try:
         with TestClient(app) as client:
             response = client.post(
@@ -150,31 +120,14 @@ def test_missing_api_key_returns_503(tmp_path: Path, monkeypatch: pytest.MonkeyP
         app.dependency_overrides.clear()
 
     assert response.status_code == 503
-    assert response.json()["detail"]["reason"] == "missing_api_key"
+    assert response.json()["detail"]["reason"] == "llm_not_configured"
 
     conn = db.connect(config.DB_PATH)
     try:
         events = [row["event"] for row in conn.execute("SELECT event FROM app_log")]
     finally:
         conn.close()
-    assert "missing_api_key" in events
-
-
-def test_missing_pi_returns_503(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(config, "DB_PATH", tmp_path / "test.db")
-    monkeypatch.setattr(config, "IMAGE_DIR", tmp_path / "images")
-    monkeypatch.setattr(providers.resolver, "resolve", _fixed_endpoint)
-    app.dependency_overrides[get_solver] = NoPiSolver
-    try:
-        with TestClient(app) as client:
-            response = client.post(
-                "/api/problems", files={"image": ("problem.png", PNG_BYTES, "image/png")}
-            )
-    finally:
-        app.dependency_overrides.clear()
-
-    assert response.status_code == 503
-    assert response.json()["detail"]["reason"] == "pi_not_found"
+    assert "llm_not_configured" in events
 
 
 def _seed_practice_set() -> int:
@@ -218,13 +171,12 @@ def test_practice_solution_failure_is_recorded(failing_client: TestClient):
     assert log["event"] == "practice_solution_failed"
 
 
-def test_practice_solution_missing_api_key_returns_503(
+def test_practice_solution_without_llm_connection_returns_503(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "test.db")
     monkeypatch.setattr(config, "IMAGE_DIR", tmp_path / "images")
-    monkeypatch.setattr(providers.resolver, "resolve", _fixed_endpoint)
-    app.dependency_overrides[get_solver] = NoKeySolver
+    app.dependency_overrides[get_solver] = NotConfiguredSolver
     try:
         with TestClient(app) as client:
             set_id = _seed_practice_set()
@@ -233,7 +185,7 @@ def test_practice_solution_missing_api_key_returns_503(
         app.dependency_overrides.clear()
 
     assert response.status_code == 503
-    assert response.json()["detail"]["reason"] == "missing_api_key"
+    assert response.json()["detail"]["reason"] == "llm_not_configured"
 
 
 def _seed_pattern() -> int:

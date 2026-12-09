@@ -1,14 +1,15 @@
-"""PiSolver 的驗證與重試測試：用假的 runner 餵字串，不呼叫真的模型。"""
+"""LlmSolver 的驗證與重試測試：用假的 runner 餵字串，不呼叫真的模型。"""
 
 import base64
 import json
 
 import pytest
 
+from app import config
 from app.agent import prompts
-from app.agent.errors import MissingApiKeyError
-from app.agent.pi_client import ImagePart
-from app.agent.service import PiSolver, SolverError
+from app.agent.errors import LlmNotConfiguredError
+from app.agent.llm_client import ImagePart
+from app.agent.service import LlmSolver, SolverError
 
 PATTERN_GUIDE = {
     "recognize": "題目要求兩個以上整數的共同最大因數。",
@@ -140,7 +141,7 @@ def test_solve_prompt_without_known_names_is_plain():
 
 
 async def test_solve_returns_validated_solution():
-    solution = await PiSolver(FakeRunner(json.dumps(SOLUTION))).solve(b"\x89PNG", "image/png", ())
+    solution = await LlmSolver(FakeRunner(json.dumps(SOLUTION))).solve(b"\x89PNG", "image/png", ())
 
     assert solution.final_answer == "12"
     assert solution.category_name == "因數與倍數"
@@ -152,14 +153,14 @@ async def test_solve_returns_validated_solution():
 async def test_solve_accepts_json_inside_code_fence():
     fenced = "```json\n" + json.dumps(SOLUTION) + "\n```"
 
-    solution = await PiSolver(FakeRunner(fenced)).solve(b"\x89PNG", "image/png", ())
+    solution = await LlmSolver(FakeRunner(fenced)).solve(b"\x89PNG", "image/png", ())
 
     assert solution.pattern_name == "最大公因數"
 
 
 async def test_solve_sends_the_image_as_base64():
     runner = FakeRunner(json.dumps(SOLUTION))
-    await PiSolver(runner).solve(b"abc", "image/jpeg", ())
+    await LlmSolver(runner).solve(b"abc", "image/jpeg", ())
 
     _, images = runner.calls[0]
     assert images[0].data == base64.b64encode(b"abc").decode("ascii")
@@ -169,7 +170,7 @@ async def test_solve_sends_the_image_as_base64():
 async def test_solve_retries_once_with_the_error_appended():
     runner = FakeRunner("這不是 JSON", json.dumps(SOLUTION))
 
-    solution = await PiSolver(runner).solve(b"abc", "image/png", ())
+    solution = await LlmSolver(runner).solve(b"abc", "image/png", ())
 
     assert solution.final_answer == "12"
     assert len(runner.calls) == 2
@@ -186,7 +187,7 @@ async def test_solve_retries_when_step_numbers_are_not_continuous():
     }
     runner = FakeRunner(json.dumps(broken), json.dumps(SOLUTION))
 
-    await PiSolver(runner).solve(b"abc", "image/png", ())
+    await LlmSolver(runner).solve(b"abc", "image/png", ())
 
     assert "序號" in runner.calls[1][0]
 
@@ -201,7 +202,7 @@ async def test_solve_retries_when_a_step_has_no_why():
     }
     runner = FakeRunner(json.dumps(broken), json.dumps(SOLUTION))
 
-    await PiSolver(runner).solve(b"abc", "image/png", ())
+    await LlmSolver(runner).solve(b"abc", "image/png", ())
 
     assert "why" in runner.calls[1][0]
 
@@ -209,7 +210,7 @@ async def test_solve_retries_when_a_step_has_no_why():
 async def test_solve_drops_a_broken_pattern_guide_but_keeps_the_solution():
     broken = {**SOLUTION, "pattern_guide": {"recognize": "", "moves": [], "tool": ""}}
 
-    solution = await PiSolver(FakeRunner(json.dumps(broken))).solve(b"abc", "image/png", ())
+    solution = await LlmSolver(FakeRunner(json.dumps(broken))).solve(b"abc", "image/png", ())
 
     assert solution.final_answer == "12"
     assert solution.pattern_guide is None
@@ -219,7 +220,7 @@ async def test_solve_gives_up_after_two_bad_replies():
     runner = FakeRunner("壞掉", "還是壞掉")
 
     with pytest.raises(SolverError):
-        await PiSolver(runner).solve(b"abc", "image/png", ())
+        await LlmSolver(runner).solve(b"abc", "image/png", ())
 
     assert len(runner.calls) == 2
 
@@ -227,7 +228,7 @@ async def test_solve_gives_up_after_two_bad_replies():
 async def test_solve_passes_known_names_to_the_runner():
     runner = FakeRunner(json.dumps(SOLUTION))
 
-    await PiSolver(runner).solve(b"abc", "image/png", [("因數與倍數", ["最大公因數"])])
+    await LlmSolver(runner).solve(b"abc", "image/png", [("因數與倍數", ["最大公因數"])])
 
     message = runner.calls[0][0]
     assert "- 因數與倍數：最大公因數" in message
@@ -237,14 +238,14 @@ async def test_solve_passes_known_names_to_the_runner():
 async def test_solve_retry_keeps_known_names():
     runner = FakeRunner("這不是 JSON", json.dumps(SOLUTION))
 
-    await PiSolver(runner).solve(b"abc", "image/png", [("因數與倍數", ["最大公因數"])])
+    await LlmSolver(runner).solve(b"abc", "image/png", [("因數與倍數", ["最大公因數"])])
 
     assert len(runner.calls) == 2
     assert "- 因數與倍數：最大公因數" in runner.calls[1][0]
 
 
 async def test_generate_practice_returns_requested_items():
-    items = await PiSolver(FakeRunner(json.dumps(PRACTICE))).generate_practice("最大公因數", 2)
+    items = await LlmSolver(FakeRunner(json.dumps(PRACTICE))).generate_practice("最大公因數", 2)
 
     assert [item.no for item in items] == [1, 2]
 
@@ -253,7 +254,7 @@ async def test_generate_practice_retries_when_count_is_wrong():
     too_few = {"items": PRACTICE["items"][:1]}
     runner = FakeRunner(json.dumps(too_few), json.dumps(PRACTICE))
 
-    items = await PiSolver(runner).generate_practice("最大公因數", 2)
+    items = await LlmSolver(runner).generate_practice("最大公因數", 2)
 
     assert len(items) == 2
     assert "要求 2 題" in runner.calls[1][0]
@@ -263,11 +264,11 @@ async def test_generate_practice_gives_up_after_two_bad_replies():
     runner = FakeRunner(json.dumps({"items": []}), json.dumps({"items": []}))
 
     with pytest.raises(SolverError):
-        await PiSolver(runner).generate_practice("最大公因數", 2)
+        await LlmSolver(runner).generate_practice("最大公因數", 2)
 
 
 async def test_solve_practice_returns_validated_steps():
-    steps = await PiSolver(FakeRunner(json.dumps(PRACTICE_SOLUTION))).solve_practice(
+    steps = await LlmSolver(FakeRunner(json.dumps(PRACTICE_SOLUTION))).solve_practice(
         "求 24 與 36 的最大公因數", "12"
     )
 
@@ -278,7 +279,7 @@ async def test_solve_practice_returns_validated_steps():
 async def test_solve_practice_gives_the_known_answer_to_the_model():
     runner = FakeRunner(json.dumps(PRACTICE_SOLUTION))
 
-    await PiSolver(runner).solve_practice("求 24 與 36 的最大公因數", "12")
+    await LlmSolver(runner).solve_practice("求 24 與 36 的最大公因數", "12")
 
     assert "答案：12" in runner.calls[0][0]
 
@@ -286,7 +287,7 @@ async def test_solve_practice_gives_the_known_answer_to_the_model():
 async def test_solve_practice_omits_the_answer_when_it_is_missing():
     runner = FakeRunner(json.dumps(PRACTICE_SOLUTION))
 
-    await PiSolver(runner).solve_practice("求 24 與 36 的最大公因數", None)
+    await LlmSolver(runner).solve_practice("求 24 與 36 的最大公因數", None)
 
     assert "答案：" not in runner.calls[0][0]
 
@@ -295,7 +296,7 @@ async def test_solve_practice_retries_once_then_gives_up():
     runner = FakeRunner("壞掉", "還是壞掉")
 
     with pytest.raises(SolverError):
-        await PiSolver(runner).solve_practice("求 24 與 36 的最大公因數", "12")
+        await LlmSolver(runner).solve_practice("求 24 與 36 的最大公因數", "12")
 
     assert len(runner.calls) == 2
     assert "上一次的回覆不能用" in runner.calls[1][0]
@@ -304,7 +305,9 @@ async def test_solve_practice_retries_once_then_gives_up():
 async def test_generate_pattern_guide_returns_validated_guide():
     runner = FakeRunner(json.dumps(PATTERN_GUIDE))
 
-    guide = await PiSolver(runner).generate_pattern_guide("因數與倍數", "最大公因數", "求 36 與 48")
+    guide = await LlmSolver(runner).generate_pattern_guide(
+        "因數與倍數", "最大公因數", "求 36 與 48"
+    )
 
     assert len(guide.moves) == 3
     assert "因數與倍數" in runner.calls[0][0]
@@ -315,7 +318,7 @@ async def test_generate_pattern_guide_returns_validated_guide():
 async def test_generate_pattern_guide_retries_once():
     runner = FakeRunner("壞掉", json.dumps(PATTERN_GUIDE))
 
-    guide = await PiSolver(runner).generate_pattern_guide("因數與倍數", "最大公因數", "")
+    guide = await LlmSolver(runner).generate_pattern_guide("因數與倍數", "最大公因數", "")
 
     assert guide.recognize.startswith("題目要求")
     assert len(runner.calls) == 2
@@ -326,13 +329,13 @@ async def test_generate_pattern_guide_gives_up_after_two_bad_replies():
     runner = FakeRunner("壞掉", "還是壞掉")
 
     with pytest.raises(SolverError):
-        await PiSolver(runner).generate_pattern_guide("因數與倍數", "", "")
+        await LlmSolver(runner).generate_pattern_guide("因數與倍數", "", "")
 
     assert len(runner.calls) == 2
 
 
-async def test_default_runner_refuses_without_api_key(monkeypatch):
-    monkeypatch.delenv("GLM_API_KEY", raising=False)
+async def test_default_runner_refuses_without_llm_connection(monkeypatch):
+    monkeypatch.setattr(config, "LLM_BASE_URL", "")
 
-    with pytest.raises(MissingApiKeyError):
-        await PiSolver().solve(b"abc", "image/png", ())
+    with pytest.raises(LlmNotConfiguredError):
+        await LlmSolver().solve(b"abc", "image/png", ())

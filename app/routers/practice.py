@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app import db
 from app.agent.recorder import run_recorded
-from app.agent.service import MissingApiKeyError, PiNotFoundError, Solver, SolverError
+from app.agent.service import LlmNotConfiguredError, Solver, SolverError
 from app.deps import get_db, get_solver
 from app.schema import (
     PracticeItem,
@@ -83,12 +83,9 @@ async def create_practice_set(
             call=lambda: solver.generate_practice(pattern_row["name"], payload.count),
             to_text=lambda value: ", ".join(item.problem_text for item in value),
         )
-    except MissingApiKeyError as exc:
-        db.write_log(conn, level="error", event="missing_api_key", detail=str(exc))
-        raise HTTPException(status_code=503, detail={"reason": "missing_api_key"}) from exc
-    except PiNotFoundError as exc:
-        db.write_log(conn, level="error", event="pi_not_found", detail=str(exc))
-        raise HTTPException(status_code=503, detail={"reason": "pi_not_found"}) from exc
+    except LlmNotConfiguredError as exc:
+        db.write_log(conn, level="error", event="llm_not_configured", detail=str(exc))
+        raise HTTPException(status_code=503, detail={"reason": "llm_not_configured"}) from exc
     except SolverError as exc:
         db.write_log(conn, level="error", event="practice_failed", detail=str(exc))
         logger.warning("practice generation failed: %s", exc)
@@ -135,12 +132,9 @@ async def solve_practice_item(
                 [step.model_dump() for step in value], ensure_ascii=False
             ),
         )
-    except MissingApiKeyError as exc:
-        db.write_log(conn, level="error", event="missing_api_key", detail=str(exc))
-        raise HTTPException(status_code=503, detail={"reason": "missing_api_key"}) from exc
-    except PiNotFoundError as exc:
-        db.write_log(conn, level="error", event="pi_not_found", detail=str(exc))
-        raise HTTPException(status_code=503, detail={"reason": "pi_not_found"}) from exc
+    except LlmNotConfiguredError as exc:
+        db.write_log(conn, level="error", event="llm_not_configured", detail=str(exc))
+        raise HTTPException(status_code=503, detail={"reason": "llm_not_configured"}) from exc
     except SolverError as exc:
         db.write_log(conn, level="error", event="practice_solution_failed", detail=str(exc))
         logger.warning("practice solution failed: %s", exc)
