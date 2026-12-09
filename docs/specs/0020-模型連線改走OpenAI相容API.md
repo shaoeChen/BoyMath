@@ -1,8 +1,8 @@
 # spec 0020：模型連線改走 OpenAI 相容 API
 
-- 狀態：**規劃中，待使用者核准**（2026-12-09）。核准 [ADR 0013](../adr/0013-模型連線改走OpenAI相容API.md)、§7 待決事項與 §8 新詞彙之前不得開始實作。
+- 狀態：進行中（2026-12-09）。使用者 2026-12-09 在 Orca 聊天核准 [ADR 0013](../adr/0013-模型連線改走OpenAI相容API.md)、§7 Q1–Q5（全部照建議）與 §8 新詞彙。
 - 來源：2026-12-09 使用者需求「LLM 連接只能用 z.ai coding plan，改成任何 OpenAI 相容的 API 路由（可設定 base URL、API key 就能接上）」。
-- 相關決策：[ADR 0013：模型連線改走 OpenAI 相容 API](../adr/0013-模型連線改走OpenAI相容API.md)（草稿）；取代 [spec 0001](0001-mvp.md) §2.3、§2.4。
+- 相關決策：[ADR 0013：模型連線改走 OpenAI 相容 API](../adr/0013-模型連線改走OpenAI相容API.md)（已核准）；取代 [spec 0001](0001-mvp.md) §2.3、§2.4。
 
 ## 1. 要解決的問題
 
@@ -54,11 +54,11 @@ routers/* ── LlmSolver（service.py）── llm_client.chat() ── httpx 
 |---|---|---|---|
 | `LLM_BASE_URL` | 是 | Chat Completions 的 base URL，到 `/v1`（或該服務等價路徑）為止；程式會去掉尾端 `/` 再接 `/chat/completions` | `https://api.openai.com/v1` |
 | `LLM_MODEL` | 是 | 送進 request 的 `model` 字串，原樣傳遞 | `gpt-4o-mini`、`glm-5.3-flash` |
-| `LLM_API_KEY` | 否（見待決 Q3） | 有值才帶 `Authorization: Bearer <key>`；空字串時不帶這個 header，供本機服務使用 | — |
+| `LLM_API_KEY` | 否（Q3 已定案） | 有值才帶 `Authorization: Bearer <key>`；空字串時不帶這個 header，供本機服務使用 | — |
 
 - 三個值都在 `app/config.py` 讀取一次（與 `TTS_BASE_URL` 同一種寫法），其他模組只讀 `config`。
-- 「已設定」的判斷：`LLM_BASE_URL` 與 `LLM_MODEL` 都非空（Q3 若決定金鑰必填，再加上 `LLM_API_KEY`）。
-- 不提供預設的 base URL 與模型（見待決 Q4）：開源使用者一看 `.env.example` 就知道要自己選。
+- 「已設定」的判斷：`LLM_BASE_URL` 與 `LLM_MODEL` 都非空；金鑰可空（Q3）。
+- 不提供預設的 base URL 與模型（Q4）：開源使用者一看 `.env.example` 就知道要自己選。
 - README 附常見服務對照表（只列已知能用的 base URL 寫法，不保證模型清單）：
 
 | 服務 | `LLM_BASE_URL` | 金鑰 | 備註 |
@@ -137,7 +137,7 @@ routers/* ── LlmSolver（service.py）── llm_client.chat() ── httpx 
 
 ### 2.6 遷移路徑
 
-- **一次切換**（建議，見待決 Q2）：同一個 commit 內移除 Pi 路徑；`CHANGELOG.md` 在 `Unreleased` 的 `Changed` 標註 breaking change。
+- **一次切換**（Q2 已定案）：同一個 commit 內移除 Pi 路徑；`CHANGELOG.md` 在 `Unreleased` 的 `Changed` 標註 breaking change。
 - 啟動時若 `GLM_API_KEY` 有值、`LLM_*` 未設定：log 警告「`GLM_*` 已停用，請改設 `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL`，見 README」，`/api/health` 照樣回 `llm_not_configured`。不自動沿用舊值。
 - README 新增「從 z.ai／Pi 設定遷移」段落：
 
@@ -192,7 +192,7 @@ LLM_MODEL=glm-5.3-flash
 - 在網頁上設定或儲存金鑰；金鑰仍只從 `.env`。
 - 啟動時探測或自動偵測模型是否吃圖片。
 - 修改 prompt、輸出契約、資料庫 schema；回填舊 `agent_call.model`。
-- 舊變數 `GLM_*` 的自動沿用（除非 Q2 決定要過渡期）。
+- 舊變數 `GLM_*` 的自動沿用。
 
 ## 4. 工作項目
 
@@ -216,7 +216,7 @@ LLM_MODEL=glm-5.3-flash
 ## 5. 驗收條件
 
 - 只改 `.env` 的三個 `LLM_*` 就能在 z.ai Coding Plan 與至少一個非 z.ai 服務之間切換，不需改程式碼、不需 Pi、不需 `models.json`。
-- `LLM_API_KEY` 空白時請求不帶 `Authorization`（依 Q3 結果）。
+- `LLM_API_KEY` 空白時請求不帶 `Authorization`。
 - `app/` 不再有 `GLM_`、`pi_client`、`zai-` 的引用；`app/agent/providers.py` 與 `pi_client.py` 已刪除；守門測試通過。
 - `uv sync --no-dev` 後應用程式可以啟動。
 - `uv run ruff check .`、`uv run ruff format --check .`、`uv run pytest` 全過；CI 綠燈。
@@ -227,11 +227,11 @@ LLM_MODEL=glm-5.3-flash
 
 - **相容服務的細節差異**：部分服務的圖片欄位或回覆格式與 OpenAI 不完全一致。以 §2.3 的最小欄位降低風險，遇到時以錯誤訊息導引，不寫個別特例。
 - **模型品質差異**：換成較弱的模型時，Pydantic 驗證失敗率上升，拍題可能常常兩次都不合格。這是使用者的選擇，`agent_call` 留有完整輸出可供比較。
-- **本機模型速度**：CPU 跑視覺模型可能超過 120 秒逾時。本輪不開放調整（見待決 Q5）。
+- **本機模型速度**：CPU 跑視覺模型可能超過 120 秒逾時。本輪不開放調整（Q5）。
 
-## 7. 待使用者決定
+## 7. 已定案（2026-12-09 使用者核准：全部照建議）
 
-| # | 問題 | 建議 | 理由 |
+| # | 問題 | 定案 | 理由 |
 |---|---|---|---|
 | Q1 | 核准 ADR 0013：移除 Pi、直接打 HTTP？還是保留 Pi、只把 provider 改成使用者自訂？ | 移除 Pi | 見 ADR；保留 Pi 的話「填 base URL 與金鑰就能接」只達成一半 |
 | Q2 | 舊變數 `GLM_API_KEY`／`GLM_BASE_URL` 要一次切換，還是保留一個版本的過渡（未設 `LLM_*` 時自動對應到 z.ai Coding Plan）？ | 一次切換＋啟動時遷移提示 | 目前使用者只有 owner 一人、專案剛開源；過渡期需要把 z.ai 端點表留在程式裡，等於延後拆除 |
@@ -239,7 +239,7 @@ LLM_MODEL=glm-5.3-flash
 | Q4 | `LLM_BASE_URL`／`LLM_MODEL` 要不要有預設值（例如預設 z.ai Coding Plan + `glm-5.3-flash`）？ | 不給預設 | 給預設等於仍偏向某家供應商；`.env.example` 列範例即可 |
 | Q5 | 逾時要不要開放 `LLM_TIMEOUT_SECONDS` 環境變數給本機慢模型？ | 本輪不開放，維持 120 秒常數 | MVP 原則；實際碰到再加，記入 `IDEAS.md` |
 
-## 8. 新詞彙提案（核准後才寫入 `GLOSSARY.md`）
+## 8. 新詞彙（2026-12-09 核准，已寫入 `GLOSSARY.md`）
 
 ### 模型連線 llm_connection
 

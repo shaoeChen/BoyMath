@@ -1,7 +1,7 @@
 # 0013-模型連線改走 OpenAI 相容 API
 
-- 狀態：**草稿，待使用者核准**（2026-12-09 提出；依憲章 §3.2，核准前不得據此實作）
-- 取代：無（[spec 0001](../specs/0001-mvp.md) §2.3、§2.4 的 Pi／z.ai 接入方式在本 ADR 核准並實作後成為歷史紀錄）
+- 狀態：已核准（2026-12-09，使用者在 Orca 聊天核准）
+- 取代：無（[spec 0001](../specs/0001-mvp.md) §2.3、§2.4 的 Pi／z.ai 接入方式由本 ADR 取代，成為歷史紀錄）
 
 ## 決定
 
@@ -29,7 +29,7 @@
 
 - 失去 Pi 未來可能帶來的 agent 能力（工具、session）。[IDEAS](../IDEAS.md) 裡「保留 Pi 的 session 接成可追問的對話」改為以 messages 歷史實作，不依賴 Pi。
 - 要自己維護一支小型 HTTP 客戶端（約百行），包含錯誤分類與回覆解析。
-- **一次性破壞相容**：既有使用者的 `GLM_API_KEY`／`GLM_BASE_URL` 與 `models.json` 不再生效，需依 README 的遷移段落改寫 `.env`（過渡方式見 [spec 0020](../specs/0020-模型連線改走OpenAI相容API.md) §2.6 與待決事項）。
+- **一次性破壞相容**：既有使用者的 `GLM_API_KEY`／`GLM_BASE_URL` 與 `models.json` 不再生效，需依 README 的遷移段落改寫 `.env`（一次切換，見 [spec 0020](../specs/0020-模型連線改走OpenAI相容API.md) §2.6）。
 - 相容服務之間仍有差異（`max_tokens` 與 `max_completion_tokens`、是否支援圖片、回覆是否夾 reasoning）；本 ADR 只承諾「標準 Chat Completions 的最大公約數」，差異由錯誤訊息引導使用者換模型，不在程式裡為個別服務寫特例。
 
 ## 相關
