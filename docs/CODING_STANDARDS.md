@@ -28,8 +28,8 @@
 | 13 | agent 的輸出一定要經過 Pydantic 驗證才能進資料庫。 | 測試 |
 | 14 | 每一次 agent 呼叫都要寫一筆 `agent_call`，成功與失敗都寫。 | 測試 |
 | 15 | agent 失敗時要寫 `app_log`，且錯誤訊息要能讓使用者知道下一步該做什麼。 | 測試 |
-| 16 | 金鑰只能從環境變數讀，不得出現在程式碼、測試、文件中。 | 人工 review |
-| 17 | 測試不得呼叫真的模型；用假的 RPC 輸出字串餵給驗證層。 | 人工 review |
+| 16 | 金鑰只能從環境變數讀，不得出現在程式碼、測試、文件中，也不得出現在 log 與錯誤訊息。 | 人工 review；錯誤訊息由測試（`test_never_puts_api_key_in_error_message`） |
+| 17 | 測試不得呼叫真的模型；用假的 runner 或 `httpx.MockTransport` 餵給驗證層。 | 人工 review |
 | 28 | agent 產生的 `math` 分數一律用 `\dfrac`；帶分數寫成 `3\dfrac{15}{28}`。題目文字與 `say` 的帶分數用「3 又 15/28」。prompt 要寫明，Pydantic 的 `normalize_math` 再保險。 | 測試（`test_prompts_require_dfrac_for_fractions`、`test_step_math_uses_dfrac`） |
 
 ## API
