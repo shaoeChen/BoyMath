@@ -220,10 +220,20 @@ agent 依某個題型生成、供考前練習的相似題目。
 
 把圖片或題目文字送給 agent，取回驗證過的解題流程的模組。
 
-- 對應：`app/agent/service.py`。
+- 對應：`app/agent/service.py` 的 `LlmSolver`（真的呼叫模型）與 `FakeSolver`（測試與沒有設定模型連線時用）。
+
+### 模型連線 llm_connection
+
+BoyMath 呼叫語言模型的目的地與身分，由 `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL` 三個設定組成；任何提供 OpenAI Chat Completions 相容介面的服務都可以當模型連線，見 [ADR 0013](adr/0013-模型連線改走OpenAI相容API.md)。
+
+- 情境句：「把模型連線換成本機的 Ollama」「模型連線還沒設定，拍題會回 503」。
+- `LLM_BASE_URL` 與 `LLM_MODEL` 都有值才算設定好；`LLM_API_KEY` 可空（本機服務）。
+- 應避免的同義詞：路由（與 FastAPI 的 `app/routers/` 衝突）、provider（Pi 時代的用詞）、端點／endpoint（與 API 端點衝突）、後端。
+- 對應：`app/config.py` 的 `LLM_*`、`app/agent/llm_client.py`（`chat`、`LlmError`）、`app/agent/errors.py` 的 `LlmNotConfiguredError`、錯誤 reason `llm_not_configured`。
 
 ### agent 呼叫紀錄 agent_call
 
 每一次 agent 呼叫的完整輸入與輸出，用於除錯。
 
-- 對應：`agent_call` 資料表、`app/agent/pi_client.py`。
+- `model` 欄位記 `<LLM_BASE_URL 的 host>/<LLM_MODEL>`，例如 `api.z.ai/glm-5.3-flash`；spec 0020 之前的舊紀錄是 `zai/glm-5.3-flash`。
+- 對應：`agent_call` 資料表、`app/agent/recorder.py`。
