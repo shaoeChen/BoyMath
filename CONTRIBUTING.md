@@ -4,7 +4,7 @@ Thanks for taking the time to contribute. This is a small, self-hosted project u
 
 ## Before you start
 
-- For a bug, open a [bug report](https://github.com/OWNER/boymath/issues/new?template=bug_report.yml). Include the exact error text, your OS/Python/Pi versions, and whether `/api/health` reports an endpoint.
+- For a bug, open a [bug report](https://github.com/OWNER/boymath/issues/new?template=bug_report.yml). Include the exact error text, your OS/Python versions, which model service you use (`LLM_BASE_URL` host and `LLM_MODEL`, never the key), and what `/api/health` returns.
 - For a feature, open a [feature request](https://github.com/OWNER/boymath/issues/new?template=feature_request.yml) first. Non-trivial work in this repo starts with a written spec under [`docs/specs/`](docs/specs/), including an explicit **out of scope** section and a work-item table. A maintainer will help shape the spec before code is written.
 - `docs/` is written in Traditional Chinese. If you do not write Chinese, describe the change in the issue; a maintainer will handle the spec text.
 
@@ -17,7 +17,7 @@ uv sync
 cp .env.example .env    # Windows: Copy-Item .env.example .env
 ```
 
-Runtime configuration is documented in the [README](README.md#install). Tests do not call the real model; they use local fakes, so a `GLM_API_KEY` is not required to run the unit/integration suite.
+Runtime configuration is documented in the [README](README.md#install). Tests do not call the real model; they use local fakes, so no model connection (`LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`) is required to run the unit/integration suite.
 
 ```bash
 uv run uvicorn app.main:app        # http://127.0.0.1:8000
