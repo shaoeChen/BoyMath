@@ -8,8 +8,7 @@ const REASONS = {
   set_not_found: '找不到這個練習組，重新出題一次',
   item_not_found: '找不到這道類題，重新出題一次',
   agent_failed: '這次沒算出來，等一下再試一次',
-  missing_api_key: '還沒設定 GLM_API_KEY，先在 .env 補上',
-  pi_not_found: '找不到 Pi，請先安裝再試',
+  llm_not_configured: '還沒設定模型連線，先在 .env 填 LLM_BASE_URL 與 LLM_MODEL',
   image_too_large: '照片太大，換一張或裁掉多餘的部分',
   empty_image: '沒有收到照片，再拍一次',
   invalid_scope: '分享的範圍不對，重新整理再試一次',
@@ -344,9 +343,7 @@ async function checkHealth() {
   try {
     const health = await api('/api/health');
     if (health.ok === false) {
-      toast('還沒設定 GLM_API_KEY，先在 .env 補上');
-    } else if (!health.endpoint) {
-      toast('找不到可用的 z.ai 端點，檢查金鑰額度或方案');
+      toast(REASONS.llm_not_configured);
     }
   } catch {
     /* 健康檢查失敗不擋其他功能 */

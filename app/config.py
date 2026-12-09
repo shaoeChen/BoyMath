@@ -21,22 +21,13 @@ DB_PATH = DATA_DIR / "boymath.db"
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
-MODEL_PROVIDER = "zai"
-MODEL_ID = "glm-5.3-flash"
-
-PI_BIN = "pi"
-PI_RPC_ARGS = (
-    "--mode",
-    "rpc",
-    "--no-session",
-    "--no-tools",
-    "--no-context-files",
-    "--no-extensions",
-    "--no-skills",
-    "--offline",
-)
-PI_TIMEOUT_SECONDS = 120
-PROBE_TIMEOUT_SECONDS = 5
+# 模型連線：任何 OpenAI Chat Completions 相容服務（ADR 0013）。
+# 金鑰可空，本機的 Ollama／LM Studio 不需要金鑰。
+LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "").strip().rstrip("/")
+LLM_API_KEY = os.environ.get("LLM_API_KEY", "").strip()
+LLM_MODEL = os.environ.get("LLM_MODEL", "").strip()
+LLM_TIMEOUT_SECONDS = 120
+LLM_ERROR_DETAIL_CHARS = 200
 
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 IMAGE_SUFFIX = ".png"

@@ -6,11 +6,8 @@ import sqlite3
 import time
 from collections.abc import Awaitable, Callable
 
-from app import config, db
-
-
-def _model_name() -> str:
-    return f"{config.MODEL_PROVIDER}/{config.MODEL_ID}"
+from app import db
+from app.agent import llm_client
 
 
 async def run_recorded[T](
@@ -33,7 +30,7 @@ async def run_recorded[T](
         db.write_agent_call(
             conn,
             kind=kind,
-            model=_model_name(),
+            model=llm_client.model_label(),
             prompt=prompt,
             raw_output="",
             ok=False,
@@ -46,7 +43,7 @@ async def run_recorded[T](
     db.write_agent_call(
         conn,
         kind=kind,
-        model=_model_name(),
+        model=llm_client.model_label(),
         prompt=prompt,
         raw_output=to_text(result),
         ok=True,

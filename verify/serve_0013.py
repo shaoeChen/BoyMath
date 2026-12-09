@@ -12,7 +12,8 @@ import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-os.environ["GLM_API_KEY"] = ""
+os.environ["LLM_BASE_URL"] = ""
+os.environ["LLM_MODEL"] = ""
 NO_TTS = "--no-tts" in sys.argv
 if not NO_TTS:
     os.environ["TTS_BASE_URL"] = "http://127.0.0.1:8131"
