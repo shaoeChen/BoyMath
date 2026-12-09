@@ -1,6 +1,6 @@
 # 進行中工作
 
-- spec 0020（模型連線改走 OpenAI 相容 API）：工作項目 1–12 完成（程式、測試、文件；見 [spec 0020 §9](specs/0020-模型連線改走OpenAI相容API.md#9-實作紀錄2026-12-09)）。待辦：第 13 項實機冒煙——使用者在 `.env` 設 `LLM_BASE_URL`／`LLM_API_KEY`／`LLM_MODEL`，至少用 z.ai Coding Plan 與一個非 z.ai 服務各拍一題、出一組類題、生一張題型卡；通過後移入 HISTORY。
+- spec 0020（模型連線改走 OpenAI 相容 API）：實作完成並已合併回 `main`（2026-12-09；工作項目 1–12，見 [spec 0020 §9](specs/0020-模型連線改走OpenAI相容API.md#9-實作紀錄2026-12-09)）。待辦：第 13 項實機冒煙由使用者執行——在 `.env` 設 `LLM_BASE_URL`／`LLM_API_KEY`／`LLM_MODEL`，至少用 z.ai Coding Plan 與一個非 z.ai 服務各拍一題、出一組類題、生一張題型卡；通過後移入 HISTORY。
 
 - spec 0019（開源釋出）：本地檔案與文件已完成（ADR 0012、spec 0019、MIT `LICENSE`、README 英中、社群檔案、`.github` CI 與模板、`pyproject` metadata）。待辦：使用者在 GitHub 建立 repo 並 push、替換 `OWNER` 與 `<MAINTAINER_EMAIL>`、確認 CI 綠燈、建立 `v0.1.0` Release；完成後移入 [HISTORY.md](HISTORY.md)。
 
