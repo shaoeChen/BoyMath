@@ -6,11 +6,13 @@ FakeSolver 讓測試與沒有設定模型連線的環境也能把整條流程跑
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Protocol
 
+from app import config
 from app.agent import prompts
 from app.agent.errors import LlmError, LlmNotConfiguredError, SolverError
 from app.agent.llm_client import ImagePart, chat
@@ -244,9 +246,15 @@ def _parse_pattern_guide(reply: str) -> tuple[PatternGuide | None, str | None]:
 class LlmSolver:
     """真的呼叫模型連線，兩次驗證不過就把錯誤往外丟。"""
 
-    def __init__(self, runner: Runner = chat) -> None:
+    def __init__(
+        self,
+        runner: Runner = chat,
+        max_concurrent_calls: int = config.LLM_MAX_CONCURRENT_CALLS,
+    ) -> None:
         """用指定的 runner 送 prompt；測試會換成假的 runner。"""
         self._runner = runner
+        # 上游同時收到多支請求會回 429，所有任務共用同一個上限（ADR 0015）。
+        self._slots = asyncio.Semaphore(max_concurrent_calls)
 
     async def solve(
         self, image: bytes, mime_type: str, known: Sequence[tuple[str, Sequence[str]]]
@@ -314,4 +322,5 @@ class LlmSolver:
         raise SolverError(f"模型兩次寫的題型卡都不合格：{second_error}")
 
     async def _ask(self, message: str, images: Sequence[ImagePart]) -> str:
-        return await self._runner(message, images)
+        async with self._slots:
+            return await self._runner(message, images)

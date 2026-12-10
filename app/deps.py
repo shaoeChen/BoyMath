@@ -21,5 +21,8 @@ def get_db() -> Iterator[sqlite3.Connection]:
 
 @functools.cache
 def get_solver() -> Solver:
-    """回傳整個 app 共用的 solver。"""
+    """回傳整個 app 共用的 solver。
+
+    模型呼叫一次只跑一個，序列化的鎖必須共用，所以不能每個請求都建一個新的（ADR 0015）。
+    """
     return LlmSolver()

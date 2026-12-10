@@ -28,6 +28,8 @@ LLM_API_KEY = os.environ.get("LLM_API_KEY", "").strip()
 LLM_MODEL = os.environ.get("LLM_MODEL", "").strip()
 LLM_TIMEOUT_SECONDS = 120
 LLM_ERROR_DETAIL_CHARS = 200
+# 同一時間最多幾支模型呼叫；api.z.ai 同時收到多支請求會回 429（ADR 0015）。
+LLM_MAX_CONCURRENT_CALLS = 1
 
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 IMAGE_SUFFIX = ".png"
