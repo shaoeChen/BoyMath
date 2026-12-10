@@ -26,7 +26,7 @@ BoyMath/
 ├── .env.example              # .env 範本（只有鍵與註解，沒有值）
 ├── .gitignore                # 排除 .env、data/、logs/、.venv/ 等
 ├── .gitattributes            # 換行與二進位檔規則
-├── .github/                  # CI、issue 表單、PR 模板、dependabot
+├── .github/                  # CI、issue 表單、PR 模板
 ├── pyproject.toml            # 依賴、ruff、pytest 設定
 ├── uv.lock                   # 鎖定版本
 ├── app/
