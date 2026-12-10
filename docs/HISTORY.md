@@ -554,3 +554,8 @@ uff format --check . 全過。
 ### 最終驗證
 
 - `uv run pytest -q`：255 passed；`uv run ruff check .`、`uv run ruff format --check .` 全過。
+
+## 發版 v0.2.0
+
+- 發版日期：2026-12-10；tag `v0.2.0`；內容見 `CHANGELOG.md` 的 [0.2.0]。
+- 涵蓋：[spec 0020](specs/0020-模型連線改走OpenAI相容API.md)（模型連線改走 OpenAI 相容 API，breaking）、[spec 0021](specs/0021-考前複習多選題型與考卷列印.md)（多題型練習組與考卷列印）、[spec 0022](specs/0022-模型呼叫序列化.md)（模型呼叫序列化）。

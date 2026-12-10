@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-10
+
 ### Added
 
 - Multi-pattern exam review: cross-category pattern selection with per-category "select all", total count up to 20 with automatic quota split/sampling, sequential one-by-one generation to avoid upstream rate limits, shuffled mixed sets, and anti-spoiler per-item pattern & guide reveal in both review results and practice logs.
