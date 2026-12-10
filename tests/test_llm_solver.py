@@ -1,5 +1,6 @@
 """LlmSolver 的驗證與重試測試：用假的 runner 餵字串，不呼叫真的模型。"""
 
+import asyncio
 import base64
 import json
 
@@ -339,3 +340,47 @@ async def test_default_runner_refuses_without_llm_connection(monkeypatch):
 
     with pytest.raises(LlmNotConfiguredError):
         await LlmSolver().solve(b"abc", "image/png", ())
+
+
+class ConcurrencyRunner:
+    """記錄同時進行中的呼叫數；中途讓出事件迴圈，讓並發有機會發生。"""
+
+    def __init__(self, reply: str) -> None:
+        self.reply = reply
+        self.active = 0
+        self.peak = 0
+        self.calls = 0
+
+    async def __call__(self, message: str, images: tuple[ImagePart, ...]) -> str:
+        self.active += 1
+        self.peak = max(self.peak, self.active)
+        try:
+            await asyncio.sleep(0.01)
+            self.calls += 1
+            return self.reply
+        finally:
+            self.active -= 1
+
+
+async def test_llm_solver_serializes_concurrent_calls():
+    runner = ConcurrencyRunner(json.dumps(PATTERN_GUIDE))
+    solver = LlmSolver(runner)
+
+    guides = await asyncio.gather(
+        *(solver.generate_pattern_guide("因數與倍數", "最大公因數", "") for _ in range(5))
+    )
+
+    assert len(guides) == 5
+    assert runner.calls == 5
+    assert runner.peak == 1
+
+
+async def test_llm_solver_concurrency_limit_follows_argument():
+    runner = ConcurrencyRunner(json.dumps(PATTERN_GUIDE))
+    solver = LlmSolver(runner, max_concurrent_calls=2)
+
+    await asyncio.gather(
+        *(solver.generate_pattern_guide("因數與倍數", "最大公因數", "") for _ in range(5))
+    )
+
+    assert runner.peak == 2

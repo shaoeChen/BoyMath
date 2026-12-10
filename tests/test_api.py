@@ -3,6 +3,7 @@
 用 TestClient 走真的 lifespan，資料庫與圖片目錄都指向暫存位置。
 """
 
+import asyncio
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 
@@ -1299,3 +1300,43 @@ def test_practice_log_returns_item_patterns_and_guides_for_mixed_sets(client: Te
     assert mixed["pattern_name"] is None
     assert mixed["pattern_guides"] == {str(second): CUSTOM_GUIDE}
     assert {item["pattern_name"] for item in mixed["items"]} == {"最大公因數", "指數律"}
+
+
+def test_get_solver_is_shared_across_requests():
+    get_solver.cache_clear()
+    try:
+        assert get_solver() is get_solver()
+    finally:
+        get_solver.cache_clear()
+
+
+class ConcurrencyTrackingSolver(FakeSolver):
+    """沒有鎖的假 solver，記錄出題時同時進行中的呼叫數。"""
+
+    def __init__(self) -> None:
+        self.active = 0
+        self.peak = 0
+        self.calls = 0
+
+    async def generate_practice(self, pattern_name: str, count: int):
+        self.active += 1
+        self.peak = max(self.peak, self.active)
+        try:
+            await asyncio.sleep(0.01)
+            self.calls += 1
+            return await super().generate_practice(pattern_name, count)
+        finally:
+            self.active -= 1
+
+
+def test_practice_set_generates_items_sequentially(client: TestClient):
+    first, second = _seed_patterns(("因數與倍數", "最大公因數"), ("指數", "指數律"))
+    solver = ConcurrencyTrackingSolver()
+    app.dependency_overrides[get_solver] = lambda: solver
+
+    response = client.post("/api/practice-sets", json={"pattern_ids": [first, second], "count": 6})
+
+    assert response.status_code == 201
+    assert len(response.json()["items"]) == 6
+    assert solver.calls == 6
+    assert solver.peak == 1
