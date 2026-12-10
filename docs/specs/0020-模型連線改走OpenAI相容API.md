@@ -262,7 +262,7 @@ BoyMath 呼叫語言模型的目的地與身分，由 `LLM_BASE_URL`、`LLM_API_
 |---|---|---|
 | 1 | 完成 | ADR 0013 已核准；`GLOSSARY.md` 加入「模型連線 llm_connection」，修改 solver、agent_call 詞條 |
 | 2–8 | 完成 | `uv run ruff check .`、`uv run ruff format --check .` 全過；`uv run pytest` 229 passed；`uv run --no-dev python -c "import app.main"` 成功 |
-| 9–10 | 完成 | `app.js` 改用 `llm_not_configured`；8 支 `verify/serve_*.py` 改設 `LLM_*` 為空。8 組 verify flow：`delete_flow`、`backtotop_flow`、`math_text_flow`、`lan_flow` 通過；`capture_flow`、`library_flow`、`bundle_flow`、`tts_flow` 失敗，但在改動前的 commit `232e9a7` 以同樣錯誤失敗（介面已變，與本 spec 無關），已記入 `IDEAS.md` |
+| 9–10 | 完成 | `app.js` 改用 `llm_not_configured`；8 支 `verify/serve_*.py` 改設 `LLM_*` 為空。8 組 verify flow：`delete_flow`、`backtotop_flow`、`math_text_flow`、`lan_flow` 通過；`capture_flow`、`library_flow`、`bundle_flow`、`tts_flow` 失敗，但在改動前的 commit `e2e9824` 以同樣錯誤失敗（介面已變，與本 spec 無關），已記入 `IDEAS.md` |
 | 11–12 | 完成 | README 英中、`.env.example`、`CONTRIBUTING.md`、`SECURITY.md`、`CHANGELOG.md`、bug 模板、`TECHSTACKS.md`、`STRUCTURE.md`、`CODING_STANDARDS.md`、`IDEAS.md` |
 | 13 | 完成 | 2026-12-09 實機冒煙由 owner 執行並驗收通過（地端接入驗收） |
 | 14 | 完成 | 2026-12-09 已移入 `HISTORY.md` |
