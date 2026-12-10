@@ -30,8 +30,8 @@ A self-hosted math tutor for middle school students. Take a photo of a problem a
 
 ```bash
 # 1. Clone and install dependencies (uv creates .venv)
-git clone https://github.com/OWNER/boymath.git
-cd boymath
+git clone https://github.com/shaoeChen/BoyMath.git
+cd BoyMath
 uv sync
 
 # 2. Create .env (see below)

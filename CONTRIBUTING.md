@@ -4,15 +4,15 @@ Thanks for taking the time to contribute. This is a small, self-hosted project u
 
 ## Before you start
 
-- For a bug, open a [bug report](https://github.com/OWNER/boymath/issues/new?template=bug_report.yml). Include the exact error text, your OS/Python versions, which model service you use (`LLM_BASE_URL` host and `LLM_MODEL`, never the key), and what `/api/health` returns.
-- For a feature, open a [feature request](https://github.com/OWNER/boymath/issues/new?template=feature_request.yml) first. Non-trivial work in this repo starts with a written spec under [`docs/specs/`](docs/specs/), including an explicit **out of scope** section and a work-item table. A maintainer will help shape the spec before code is written.
+- For a bug, open a [bug report](https://github.com/shaoeChen/BoyMath/issues/new?template=bug_report.yml). Include the exact error text, your OS/Python versions, which model service you use (`LLM_BASE_URL` host and `LLM_MODEL`, never the key), and what `/api/health` returns.
+- For a feature, open a [feature request](https://github.com/shaoeChen/BoyMath/issues/new?template=feature_request.yml) first. Non-trivial work in this repo starts with a written spec under [`docs/specs/`](docs/specs/), including an explicit **out of scope** section and a work-item table. A maintainer will help shape the spec before code is written.
 - `docs/` is written in Traditional Chinese. If you do not write Chinese, describe the change in the issue; a maintainer will handle the spec text.
 
 ## Development setup
 
 ```bash
-git clone https://github.com/OWNER/boymath.git
-cd boymath
+git clone https://github.com/shaoeChen/BoyMath.git
+cd BoyMath
 uv sync
 cp .env.example .env    # Windows: Copy-Item .env.example .env
 ```

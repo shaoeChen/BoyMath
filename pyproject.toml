@@ -23,8 +23,8 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/OWNER/boymath"
-Issues = "https://github.com/OWNER/boymath/issues"
+Homepage = "https://github.com/shaoeChen/BoyMath"
+Issues = "https://github.com/shaoeChen/BoyMath/issues"
 
 [dependency-groups]
 dev = [
