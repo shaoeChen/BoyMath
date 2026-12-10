@@ -22,9 +22,7 @@ This code applies to all project spaces: issues, pull requests, discussions, and
 
 ## Reporting
 
-Report conduct issues through this repository's private vulnerability report: open the **Security** tab and choose **Report a vulnerability**, then state that this is a code of conduct report, not a security issue. You can also email `<MAINTAINER_EMAIL>`.
-
-<!-- TODO before publishing: replace <MAINTAINER_EMAIL> with a monitored address, or remove the email sentence if reports should go through GitHub only. -->
+Report conduct issues through this repository's private vulnerability report: open the **Security** tab and choose **Report a vulnerability**, then state that this is a code of conduct report, not a security issue.
 
 Please include what happened, where it happened, and any relevant links. Reports are handled privately.
 
