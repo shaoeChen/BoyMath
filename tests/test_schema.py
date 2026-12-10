@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from app.agent.service import FakeSolver
 from app.schema import (
     PatternGuide,
+    PracticeRequest,
     PracticeSet,
     PracticeSolution,
     ProblemDetail,
@@ -231,3 +232,32 @@ async def test_fake_solver_returns_numbered_practice_steps():
 
     assert [step.no for step in steps] == [1, 2, 3]
     assert all(step.why for step in steps)
+
+
+def test_practice_request_accepts_pattern_id_or_pattern_ids_and_deduplicates():
+    single = PracticeRequest.model_validate({"pattern_id": 3})
+    multi = PracticeRequest.model_validate({"pattern_ids": [2, 3, 2]})
+    both = PracticeRequest.model_validate({"pattern_id": 3, "pattern_ids": [2, 3]})
+
+    assert single.resolved_pattern_ids() == [3]
+    assert multi.resolved_pattern_ids() == [2, 3]
+    assert both.resolved_pattern_ids() == [2, 3]
+
+
+def test_practice_request_rejects_missing_or_empty_patterns():
+    with pytest.raises(ValidationError):
+        PracticeRequest.model_validate({})
+    with pytest.raises(ValidationError):
+        PracticeRequest.model_validate({"pattern_ids": []})
+
+
+def test_practice_request_allows_up_to_max_count_and_rejects_above():
+    assert PracticeRequest.model_validate({"pattern_id": 1, "count": 20}).count == 20
+    with pytest.raises(ValidationError):
+        PracticeRequest.model_validate({"pattern_id": 1, "count": 21})
+
+
+async def test_fake_solver_generates_up_to_twenty_practice_items():
+    items = await FakeSolver().generate_practice("最大公因數", 20)
+
+    assert [item.no for item in items] == list(range(1, 21))

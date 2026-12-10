@@ -6,7 +6,6 @@ FakeSolver 讓測試與沒有設定模型連線的環境也能把整條流程跑
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import json
 from collections.abc import Awaitable, Callable, Sequence
@@ -144,7 +143,12 @@ class FakeSolver:
                 no=5, problem_text="求 16 與 40 的最大公因數", tip="找共同質因數", answer="8"
             ),
         ]
-        return templates[:count]
+        return [
+            template.model_copy(update={"no": no})
+            for no, template in enumerate(
+                (templates[index % len(templates)] for index in range(count)), start=1
+            )
+        ]
 
     async def solve_practice(self, problem_text: str, answer: str | None) -> list[Step]:
         """回傳固定三步的類題解題流程。"""
@@ -243,7 +247,6 @@ class LlmSolver:
     def __init__(self, runner: Runner = chat) -> None:
         """用指定的 runner 送 prompt；測試會換成假的 runner。"""
         self._runner = runner
-        self._lock = asyncio.Lock()
 
     async def solve(
         self, image: bytes, mime_type: str, known: Sequence[tuple[str, Sequence[str]]]
@@ -311,5 +314,4 @@ class LlmSolver:
         raise SolverError(f"模型兩次寫的題型卡都不合格：{second_error}")
 
     async def _ask(self, message: str, images: Sequence[ImagePart]) -> str:
-        async with self._lock:
-            return await self._runner(message, images)
+        return await self._runner(message, images)

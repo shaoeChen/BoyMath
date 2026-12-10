@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Multi-pattern exam review: cross-category pattern selection with per-category "select all", total count up to 20 with automatic quota split/sampling, sequential one-by-one generation to avoid upstream rate limits, shuffled mixed sets, and anti-spoiler per-item pattern & guide reveal in both review results and practice logs.
+- Printable HTML worksheets (`window.print()`): two-column layout with handwriting workspace, practice set ID header, and an optional separate answer key page (with pattern names) from both review results and practice logs.
+
 ### Changed
 
 - **Breaking:** the model connection now targets any OpenAI-compatible Chat Completions API, configured with `LLM_BASE_URL`, `LLM_API_KEY` (optional) and `LLM_MODEL`. `GLM_API_KEY` / `GLM_BASE_URL` are no longer read; see "Migrating from the z.ai / Pi setup" in the README.

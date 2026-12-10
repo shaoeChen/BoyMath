@@ -31,7 +31,7 @@ tailwind.config = {
   }
 }
 </script>
-<link rel="stylesheet" href="/app.css?v=20261206-4">
+<link rel="stylesheet" href="/app.css?v=20261210-2">
 </head>
 <body class="bg-surface text-ink font-body min-h-dvh relative overflow-x-hidden">
 
@@ -312,7 +312,7 @@ tailwind.config = {
     <header class="practice-hero">
       <p class="text-xs text-primary font-medium tracking-wide">考前複習</p>
       <h2 class="font-display text-3xl font-800 mb-1">考前衝</h2>
-      <p class="text-muted">挑一個題型，我出幾題像的給你。自己算完先對答案，錯了再看解題過程。</p>
+      <p class="text-muted">勾選一個或多個題型，我出幾題像的給你。自己算完先對答案，錯了再看解題過程。</p>
     </header>
 
     <div class="practice-grid">
@@ -336,8 +336,8 @@ tailwind.config = {
           <div class="practice-empty-icon" aria-hidden="true">
             <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z"/><path stroke-linecap="round" d="M8 7h8M8 11h6"/></svg>
           </div>
-          <h3 class="font-display text-2xl font-800">先選一個題型</h3>
-          <p class="text-sm text-muted mt-2">從上面的主題挑一個，或直接搜尋；選好後按下面的「出 5 題」。</p>
+          <h3 class="font-display text-2xl font-800">先勾選題型</h3>
+          <p class="text-sm text-muted mt-2">點選題型卡片（可跨大分類多選），選好後按下面的「開始出題」。</p>
           <p class="practice-empty-hint">不確定要練什麼？把排序改成「最久沒出題」。</p>
         </div>
       </section>
@@ -357,16 +357,20 @@ tailwind.config = {
     <div class="practice-bar-inner">
       <div class="practice-selected">
         <span id="practiceSelectedTopic" class="practice-selected-topic">尚未選題型</span>
-        <strong id="practiceSelectedName" class="practice-selected-name">先選一個題型</strong>
+        <strong id="practiceSelectedName" class="practice-selected-name">請勾選要練習的題型</strong>
+        <p id="practiceSampleHint" class="practice-sample-hint hidden" role="status"></p>
       </div>
       <div class="practice-bar-actions">
+        <button type="button" id="btnClearPracticeSelection" class="practice-clear hidden">清空</button>
         <label for="countSelect" class="sr-only">出幾題</label>
         <select id="countSelect" class="practice-count">
           <option value="3">3 題</option>
           <option value="5" selected>5 題</option>
           <option value="10">10 題</option>
+          <option value="15">15 題</option>
+          <option value="20">20 題</option>
         </select>
-        <button type="button" id="btnGenerate" class="practice-generate" disabled>出 5 題</button>
+        <button type="button" id="btnGenerate" class="practice-generate" disabled>開始出題</button>
       </div>
     </div>
   </div>
@@ -374,6 +378,8 @@ tailwind.config = {
 
 <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl shadow-lift text-sm font-medium"></div>
 
-<script src="/app.js?v=20261209-1"></script>
+<section id="printSheet" class="print-sheet" aria-hidden="true"></section>
+
+<script src="/app.js?v=20261210-2"></script>
 </body>
 </html>

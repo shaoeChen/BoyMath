@@ -115,6 +115,9 @@ class PracticeItem(BaseModel):
     problem_text: str = Field(min_length=1)
     tip: str | None = None
     answer: str = Field(min_length=1)
+    pattern_id: int | None = None
+    pattern_name: str | None = None
+    category_name: str | None = None
 
     @field_validator("answer")
     @classmethod
@@ -285,24 +288,40 @@ class MovePatternRequest(BaseModel):
 
 
 class PracticeRequest(BaseModel):
-    """生成類題的請求。"""
+    """生成類題的請求：給單一 pattern_id 或多個 pattern_ids，至少要有一個題型。"""
 
-    pattern_id: int
+    pattern_id: int | None = None
+    pattern_ids: list[int] | None = None
     count: int = Field(
         default=config.DEFAULT_PRACTICE_COUNT,
         ge=1,
         le=config.MAX_PRACTICE_COUNT,
     )
 
+    def resolved_pattern_ids(self) -> list[int]:
+        """合併 pattern_ids 與 pattern_id，去除重複並保留原本順序。"""
+        raw = list(self.pattern_ids or [])
+        if self.pattern_id is not None:
+            raw.append(self.pattern_id)
+        return list(dict.fromkeys(raw))
+
+    @model_validator(mode="after")
+    def has_at_least_one_pattern(self) -> PracticeRequest:
+        """至少要指定一個題型。"""
+        if not self.resolved_pattern_ids():
+            raise ValueError("請至少提供 pattern_id 或 pattern_ids")
+        return self
+
 
 class PracticeSetResponse(BaseModel):
-    """生成類題的結果。"""
+    """生成類題的結果；多題型練習組的 pattern_id、pattern_name 與 pattern_guide 為 None。"""
 
     id: int
-    pattern_id: int
-    pattern_name: str
-    category_name: str
+    pattern_id: int | None = None
+    pattern_name: str | None = None
+    category_name: str | None = None
     pattern_guide: PatternGuide | None = None
+    pattern_guides: dict[int, PatternGuide] = Field(default_factory=dict)
     items: list[PracticeItem]
 
 
@@ -314,6 +333,9 @@ class PracticeLogItem(BaseModel):
     tip: str | None = None
     answer: str | None = None
     accepted_at: str | None = None
+    pattern_id: int | None = None
+    pattern_name: str | None = None
+    category_name: str | None = None
 
 
 class PracticeLogSet(BaseModel):
@@ -324,6 +346,7 @@ class PracticeLogSet(BaseModel):
     pattern_name: str | None = None
     category_name: str | None = None
     created_at: str
+    pattern_guides: dict[int, PatternGuide] = Field(default_factory=dict)
     items: list[PracticeLogItem]
 
 

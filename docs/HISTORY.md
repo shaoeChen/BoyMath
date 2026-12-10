@@ -379,6 +379,10 @@ uff format --check . 全過。
 - 近義題型（例如「指數律（冪的運算）」與「指數律（次方運算）」）這一輪不合併，留給下一輪。（後由 [spec 0015](specs/0015-題型收斂.md) 處理。）
 - 複習 UI 驗收用 FakeSolver，沒有在測試中呼叫真實 agent；真實出題品質仍由日常使用驗收。
 
+### 補記（2026-12-10）
+
+- 出題改為一次一題、依序生成：原本多題型用 `asyncio.gather` 平行、一次要求整批 `quota` 題，2026-12-10 實測同時多支請求被 api.z.ai 回 429 限流，整包出題失敗（502）。此使用者指示的修正：`app/routers/practice.py` 移除平行，逐題 `await`，每次模型呼叫只出 1 題，重試按每題計算，任一題失敗即停。理由記錄於 [INSIGHT.md](INSIGHT.md)；教訓：對低額度上游 API，寧可多花一點延遲換取穩定。
+
 ## spec 0015：題型收斂（指數）與題型合併
 
 - 完成日期：2026-12-06
@@ -510,3 +514,30 @@ uff format --check . 全過。
 
 - 四個 verify 腳本（`capture_flow`、`library_flow`、`bundle_flow`、`tts_flow`）在本 spec 之前就因介面變更過期（原名見 `IDEAS.md`）：spec 0014 把命名卡從 `#categoryInput` 改成主題 select＋題型 input，且 `resolve_category` 讓不認識的分類名稱一律進「其他」，FakeSolver 的題目因此收斂到「其他」而不是腳本假設的分類。收尾時適配新 UI：拍題／朗讀腳本改存到「其他」底下的題型，題庫／分享包腳本先建好大分類再拍題，讓名稱收斂到預期分類；修後 8 組 verify flow 全過。
 
+
+## spec 0021：考前複習多選題型與考卷列印
+
+- 完成日期：2026-12-10
+- 驗收：2026-12-10 使用者實機測試通過，結案
+- 來源：[spec 0021：考前複習多選題型與考卷列印](specs/0021-考前複習多選題型與考卷列印.md)（6 個工作項目全部完成）
+- 相關決策：[ADR 0014：多題型練習組與類題歸屬](adr/0014-多題型練習組與類題歸屬.md)、[ADR 0002：類題的解題流程按需生成](adr/0002-類題的解題流程按需生成.md)、[ADR 0011：練習驗收](adr/0011-練習驗收.md)
+
+### 內容摘要
+
+- **資料庫與 Migration（`app/db.py`）**：`practice_item` 新增 `pattern_id REFERENCES pattern(id)`（舊資料由 `practice_set.pattern_id` 回填）；重建 `practice_set` 放寬 `type_id` 為可空，單題型維持寫入 `pattern_id`／`type_id`，多題型 `pattern_id` 為 `NULL`、同大分類填 `type_id`、跨大分類 `type_id` 為 `NULL`。`get_pattern_stats`、`list_patterns` 統計聚合統一改依 `practice_item.pattern_id`（練習組次數採 `COUNT(DISTINCT practice_set_id)`）；`merge_patterns`、`move_pattern`、`merge_categories` 同步更新 `practice_item.pattern_id` 與多題型 `practice_set.type_id`。
+- **後端 API（`app/config.py`、`app/schema.py`、`app/agent/service.py`、`app/routers/practice.py`）**：`MAX_PRACTICE_COUNT` 調整為 `20`（支援 3／5／10／15／20 題）；`PracticeRequest` 支援 `pattern_ids`（保留 `pattern_id` 向下相容），去重並驗證皆存在（不存在回 404 `pattern_not_found`）；均分題數配額（選超過總題數時隨機抽樣各出 1 題）；依序逐題（每次 1 題）呼叫 `solver.generate_practice`（不平行，避免觸發 `api.z.ai` 429 限流，見 [INSIGHT.md](INSIGHT.md)），單題失敗自動重試一次，重試仍失敗整批回 502 `agent_failed`（不存殘缺練習組）、模型連線未設定回 503 `llm_not_configured` 不重試；多題型隨機洗牌重新編號，`PracticeSetResponse` 與 `GET /api/practice-sets` 回傳每題歸屬與 `pattern_guides`。
+- **前端選題、防暴雷與練習紀錄（`app/static/index.html`、`app/static/app.js`、`app/static/app.css`）**：複習區統一為勾選卡片並依大分類分組，每組提供「全選本類」／「取消全選本類」一鍵切換；底部動作列顯示已選題型數、清空鈕、抽樣提示與 3～20 題選單。多題型出題結果頂部不顯示題型卡，改為每題預設隱藏題型標籤與題型卡，按下「看答案」、「看解題過程」或「全部念」後才揭示；`練習紀錄`組卡顯示混合摘要與題型標籤，支援逐題防暴雷揭示與驗收。
+- **HTML 列印考卷**：於出題結果頁與`練習紀錄`組卡工具列提供練習組編號、預設不勾選的「附解答頁」勾選框與「列印考卷」按鈕；專用 `#printSheet` 與 `@media print` 隱藏非考卷 UI，以 A4 雙欄留白排版（每頁最多 6 題，含練習組編號、日期、手寫作答空白與 `renderRichText` 上標），勾選「附解答頁」時於分頁後印出題號、KaTeX 答案與所屬題型名稱。
+
+### 最終驗證
+
+- `uv run pytest`：251 passed（新增 `test_db` 9 個、`test_schema` 4 個、`test_api` 9 個）。
+- `uv run ruff check .`、`uv run ruff format --check .`：全部通過（89 files）。
+- Playwright（Chromium + `FakeSolver`／`RichFakeSolver`）於 `1440×900` 與 `390×844` 雙視口驗證全過：跨大分類多選、「全選本類」、抽樣提示、混合出題與防暴雷揭示、練習紀錄驗收、單題型出題、雙欄列印視圖、無解答頁 1 頁／含解答頁 2 頁／10 題含解答頁 3 頁 A4 PDF 分頁、無橫向溢出、無 console／page error。
+- 實機驗收（2026-12-10）：使用者實機測試通過；並依實機 `api.z.ai` 429 限流回饋改為依序逐題生成，記錄於 [INSIGHT.md](INSIGHT.md)。
+
+### 已知限制（記錄供日後參考）
+
+- 各題型題數採總題數自動均分，不支援手動個別指定題數（見 spec §3 out of scope）。
+- 考卷輸出採瀏覽器 HTML `window.print()`，不於伺服器端產出 PDF。
+- 練習紀錄未提供分頁或依多題型篩選，亦無錯題推薦與 OCR 自動批改。

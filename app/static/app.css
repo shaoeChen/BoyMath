@@ -182,11 +182,106 @@ body {
   color: #0f172a;
   text-align: left;
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
   cursor: pointer;
   transition: border-color .15s ease, background .15s ease;
+}
+
+.practice-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.practice-check {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  border: 1.5px solid #94a3b8;
+  border-radius: 6px;
+  background: #fff;
+  color: #2563eb;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
+
+.practice-row[aria-pressed="true"] .practice-check {
+  border-color: #fff;
+}
+
+.practice-tab:focus-visible,
+.practice-row:focus-visible,
+.practice-select-all:focus-visible,
+.practice-clear:focus-visible,
+.practice-generate:focus-visible,
+.practice-count:focus-visible,
+.practice-change:focus-visible,
+.practice-reveal-guide-btn:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.practice-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.practice-group + .practice-group {
+  margin-top: 10px;
+}
+
+.practice-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.practice-group-title {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.practice-group-count {
+  color: #475569;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.practice-select-all {
+  margin-left: auto;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #e4ecfc;
+  border-radius: 10px;
+  background: #fff;
+  color: #2563eb;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.practice-select-all[aria-pressed="true"] {
+  background: #eff6ff;
+  border-color: #2563eb;
+}
+
+.practice-tab-selected {
+  color: #1d4ed8;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.practice-tab[aria-selected="true"] .practice-tab-selected {
+  color: #fff;
 }
 
 .practice-row:hover {
@@ -446,6 +541,106 @@ body {
   flex-shrink: 0;
 }
 
+.practice-sample-hint {
+  font-size: 11px;
+  color: #b45309;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  padding: 3px 8px;
+  margin-top: 3px;
+  line-height: 1.4;
+}
+
+.practice-sample-hint.hidden {
+  display: none;
+}
+
+.practice-clear {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border: 1px solid #e4ecfc;
+  border-radius: 12px;
+  background: #fff;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.practice-clear.hidden {
+  display: none;
+}
+
+.practice-reveal {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #e4ecfc;
+}
+
+.practice-reveal.hidden {
+  display: none;
+}
+
+.practice-reveal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.practice-reveal-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.practice-reveal-guide-btn {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #e4ecfc;
+  border-radius: 10px;
+  background: #fff;
+  color: #2563eb;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.practice-reveal-guide {
+  margin-top: 10px;
+}
+
+.practice-reveal-guide.hidden {
+  display: none;
+}
+
+.practice-log-set-tags {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.practice-log-set-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 11px;
+  font-weight: 500;
+}
+
 .practice-topic-empty {
   border: 1px dashed #e4ecfc;
   border-radius: 16px;
@@ -692,7 +887,7 @@ body {
 
 @media (max-width: 1023px) {
   .practice-shell {
-    padding: 18px 16px 190px;
+    padding: 18px 16px 210px;
   }
 
   .practice-hero {
@@ -739,6 +934,7 @@ body {
 
   .practice-bar-actions {
     width: 100%;
+    flex-wrap: wrap;
   }
 
   .practice-count {
@@ -783,5 +979,234 @@ body {
   .step-enter {
     opacity: 1;
     transform: none;
+  }
+}
+
+/* ---------- HTML 列印考卷（spec 0021） ---------- */
+
+.practice-print-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.practice-result-printbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #eef2fb;
+}
+
+.practice-log-set-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed #e4ecfc;
+}
+
+.practice-print-id {
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+}
+
+.practice-print-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 8px;
+  font-size: 13px;
+  color: #475569;
+  cursor: pointer;
+  user-select: none;
+}
+
+.practice-print-checkbox {
+  width: 18px;
+  height: 18px;
+  accent-color: #2563eb;
+  cursor: pointer;
+}
+
+.practice-print-checkbox:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.print-sheet {
+  display: none;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 14mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #fff !important;
+    color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: auto !important;
+    overflow: visible !important;
+  }
+
+  body > :not(#printSheet) {
+    display: none !important;
+  }
+
+  #printSheet {
+    display: block !important;
+    font-family: "Noto Sans TC", system-ui, sans-serif;
+    color: #0f172a;
+  }
+
+  .print-page + .print-page {
+    page-break-before: always;
+    break-before: page;
+  }
+
+  .print-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 8mm;
+    padding-bottom: 3mm;
+    margin-bottom: 5mm;
+    border-bottom: 1.5px solid #0f172a;
+  }
+
+  .print-header--compact {
+    align-items: center;
+    padding-bottom: 2mm;
+    margin-bottom: 4mm;
+    border-bottom: 1px solid #cbd5e1;
+  }
+
+  .print-brand {
+    font-size: 9pt;
+    font-weight: 700;
+    color: #475569;
+    margin: 0 0 1mm;
+  }
+
+  .print-title {
+    font-size: 15pt;
+    font-weight: 700;
+    line-height: 1.25;
+    margin: 0;
+  }
+
+  .print-meta {
+    font-size: 10pt;
+    color: #475569;
+    margin: 1mm 0 0;
+  }
+
+  .print-student {
+    text-align: right;
+    font-size: 10pt;
+    line-height: 1.7;
+    white-space: nowrap;
+  }
+
+  .print-set-id {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .print-columns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 10mm;
+    align-items: start;
+  }
+
+  .print-col {
+    display: flex;
+    flex-direction: column;
+    gap: 6mm;
+    min-width: 0;
+  }
+
+  .print-item {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 3.5mm 4mm;
+  }
+
+  .print-item-problem {
+    font-size: 11pt;
+    line-height: 1.55;
+    margin: 0;
+  }
+
+  .print-workspace {
+    min-height: 44mm;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    color: #64748b;
+    font-size: 10pt;
+    margin-top: 2mm;
+  }
+
+  .print-answers {
+    page-break-before: always;
+    break-before: page;
+  }
+
+  .print-answers-title {
+    font-size: 14pt;
+    font-weight: 700;
+    margin: 0 0 2mm;
+  }
+
+  .print-answers-meta {
+    font-size: 10pt;
+    color: #475569;
+    margin: 0 0 5mm;
+    padding-bottom: 3mm;
+    border-bottom: 1.5px solid #0f172a;
+  }
+
+  .print-answer-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10.5pt;
+  }
+
+  .print-answer-table th,
+  .print-answer-table td {
+    text-align: left;
+    padding: 2.5mm 3mm;
+    border-bottom: 1px solid #e2e8f0;
+    vertical-align: top;
+  }
+
+  .print-answer-table th {
+    font-size: 9.5pt;
+    color: #475569;
+    border-bottom: 1.5px solid #94a3b8;
+  }
+
+  .print-answer-row {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

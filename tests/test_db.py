@@ -713,3 +713,254 @@ def test_move_pattern_copies_guide_when_target_has_none(conn):
     db.move_pattern(conn, source_pattern, target)
 
     assert db.get_pattern(conn, target_pattern)["guide_json"] == '{"recognize": "來源"}'
+
+
+OLD_PRACTICE_SCHEMA = """
+    CREATE TABLE problem_type (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE practice_set (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      type_id INTEGER NOT NULL REFERENCES problem_type(id),
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE practice_item (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      practice_set_id INTEGER NOT NULL REFERENCES practice_set(id) ON DELETE CASCADE,
+      item_no INTEGER NOT NULL,
+      problem_text TEXT NOT NULL,
+      tip TEXT,
+      answer TEXT,
+      accepted_at TEXT,
+      UNIQUE (practice_set_id, item_no)
+    );
+    INSERT INTO problem_type (name, created_at, updated_at)
+      VALUES ('因數與倍數', '2026-11-25T00:00:00+00:00', '2026-11-25T00:00:00+00:00');
+    INSERT INTO practice_set (type_id, created_at) VALUES (1, '2026-11-25T00:00:00+00:00');
+    INSERT INTO practice_item (practice_set_id, item_no, problem_text, answer, accepted_at)
+      VALUES (1, 1, '求 24 與 36 的最大公因數', '12', '2026-11-26T00:00:00+00:00'),
+             (1, 2, '求 18 與 30 的最大公因數', '6', NULL);
+"""
+
+
+def _two_categories_with_patterns(conn):
+    """建立兩個大分類各一個題型，回傳 (類別 a, 題型 a, 類別 b, 題型 b)。"""
+    category_a = db.upsert_category(conn, "因數與倍數")
+    pattern_a = db.upsert_pattern(conn, category_a, "最大公因數")
+    category_b = db.upsert_category(conn, "指數")
+    pattern_b = db.upsert_pattern(conn, category_b, "指數律")
+    return category_a, pattern_a, category_b, pattern_b
+
+
+def _mixed_set(conn, patterns, *, category_id):
+    """建立一個多題型練習組：每個題型一題。"""
+    return db.create_practice_set(
+        conn,
+        pattern_id=None,
+        category_id=category_id,
+        items=[(no, f"第 {no} 題", None, str(no), pid) for no, pid in enumerate(patterns, 1)],
+    )
+
+
+def test_init_db_migrates_practice_set_and_backfills_item_pattern_id(tmp_path):
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)
+    old.executescript(OLD_PRACTICE_SCHEMA)
+    old.commit()
+    old.close()
+
+    conn = db.connect(path)
+    try:
+        db.init_db(conn)
+        db.init_db(conn)
+        type_column = next(
+            row
+            for row in conn.execute("PRAGMA table_info(practice_set)")
+            if row["name"] == "type_id"
+        )
+        items = conn.execute(
+            "SELECT item_no, pattern_id, accepted_at FROM practice_item ORDER BY item_no"
+        ).fetchall()
+        practice_set = db.get_practice_set(conn, 1)
+        _, pattern_a, _, pattern_b = _two_categories_with_patterns(conn)
+        mixed = _mixed_set(conn, [pattern_a, pattern_b], category_id=None)
+        db.init_db(conn)
+        mixed_row = db.get_practice_set(conn, mixed)
+        mixed_items = db.list_practice_items(conn, mixed)
+        foreign_key_errors = conn.execute("PRAGMA foreign_key_check").fetchall()
+    finally:
+        conn.close()
+
+    assert type_column["notnull"] == 0
+    assert practice_set is not None
+    assert practice_set["pattern_id"] is not None
+    assert [item["pattern_id"] for item in items] == [practice_set["pattern_id"]] * 2
+    assert items[0]["accepted_at"] == "2026-11-26T00:00:00+00:00"
+    assert mixed_row["pattern_id"] is None
+    assert mixed_row["type_id"] is None
+    assert [item["pattern_id"] for item in mixed_items] == [pattern_a, pattern_b]
+    assert foreign_key_errors == []
+
+
+def test_create_practice_set_supports_multi_pattern_same_and_cross_category(conn):
+    category_a, pattern_a, _, pattern_b = _two_categories_with_patterns(conn)
+    pattern_a2 = db.upsert_pattern(conn, category_a, "最小公倍數")
+    db.set_pattern_guide(conn, pattern_a2, '{"recognize": "公倍數"}')
+
+    same = _mixed_set(conn, [pattern_a, pattern_a2], category_id=category_a)
+    cross = _mixed_set(conn, [pattern_a, pattern_b], category_id=None)
+
+    same_row = db.get_practice_set(conn, same)
+    cross_row = db.get_practice_set(conn, cross)
+    items = db.list_practice_items_for_sets(conn, [same, cross])
+    assert same_row["pattern_id"] is None
+    assert same_row["type_id"] == category_a
+    assert cross_row["type_id"] is None
+    assert [(item["pattern_name"], item["category_name"]) for item in items] == [
+        ("最大公因數", "因數與倍數"),
+        ("最小公倍數", "因數與倍數"),
+        ("最大公因數", "因數與倍數"),
+        ("指數律", "指數"),
+    ]
+    assert items[1]["pattern_guide_json"] == '{"recognize": "公倍數"}'
+    assert db.list_practice_items(conn, cross)[1]["pattern_name"] == "指數律"
+
+
+def test_create_practice_set_fills_item_pattern_from_set_for_four_column_items(conn):
+    _, pattern_id, set_id = _seed_practice(conn)
+
+    items = db.list_practice_items(conn, set_id)
+
+    assert [item["pattern_id"] for item in items] == [pattern_id, pattern_id]
+
+
+def test_pattern_stats_and_list_patterns_count_multi_pattern_sets_by_item(conn):
+    category_a, pattern_a, _, pattern_b = _two_categories_with_patterns(conn)
+    single = db.create_practice_set(
+        conn,
+        pattern_id=pattern_a,
+        category_id=category_a,
+        items=[(1, "單題型一", None, "1"), (2, "單題型二", None, "2")],
+    )
+    mixed = db.create_practice_set(
+        conn,
+        pattern_id=None,
+        category_id=None,
+        items=[
+            (1, "混合一", None, "1", pattern_a),
+            (2, "混合二", None, "2", pattern_a),
+            (3, "混合三", None, "3", pattern_b),
+        ],
+    )
+    db.toggle_practice_item_accept(conn, single, 1)
+    db.toggle_practice_item_accept(conn, mixed, 1)
+    db.toggle_practice_item_accept(conn, mixed, 3)
+
+    stats_a = db.get_pattern_stats(conn, pattern_a)
+    stats_b = db.get_pattern_stats(conn, pattern_b)
+    rows = {row["id"]: row for row in db.list_patterns(conn, include_empty=True)}
+
+    assert stats_a["practice_set_count"] == 2
+    assert stats_a["generated_today_count"] == 2
+    assert stats_a["accepted_count"] == 2
+    assert stats_b["practice_set_count"] == 1
+    assert stats_b["accepted_count"] == 1
+    assert stats_b["last_generated_at"] is not None
+    assert stats_b["last_accepted_at"] is not None
+    for pattern_id, stats in ((pattern_a, stats_a), (pattern_b, stats_b)):
+        for column in stats.keys():  # noqa: SIM118
+            assert rows[pattern_id][column] == stats[column]
+
+
+def test_pattern_stats_are_empty_for_pattern_without_practice(conn):
+    _, pattern_a, _, pattern_b = _two_categories_with_patterns(conn)
+    _mixed_set(conn, [pattern_a], category_id=None)
+
+    stats = db.get_pattern_stats(conn, pattern_b)
+
+    assert stats["practice_set_count"] == 0
+    assert stats["last_generated_at"] is None
+    assert stats["accepted_count"] == 0
+
+
+def test_merge_patterns_updates_practice_item_pattern_id_in_mixed_sets(conn):
+    category_a, pattern_a, _, pattern_b = _two_categories_with_patterns(conn)
+    pattern_a2 = db.upsert_pattern(conn, category_a, "最小公倍數")
+    mixed = db.create_practice_set(
+        conn,
+        pattern_id=None,
+        category_id=None,
+        items=[(1, "甲", None, "1", pattern_a2), (2, "乙", None, "2", pattern_b)],
+    )
+    db.toggle_practice_item_accept(conn, mixed, 1)
+
+    db.merge_patterns(conn, pattern_a2, pattern_a)
+
+    items = db.list_practice_items(conn, mixed)
+    stats = db.get_pattern_stats(conn, pattern_a)
+    assert [item["pattern_id"] for item in items] == [pattern_a, pattern_b]
+    assert stats["practice_set_count"] == 1
+    assert stats["accepted_count"] == 1
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_move_pattern_updates_mixed_practice_sets_and_items(conn):
+    category_a, pattern_a, category_b, pattern_b = _two_categories_with_patterns(conn)
+    pattern_a2 = db.upsert_pattern(conn, category_a, "最小公倍數")
+    same = _mixed_set(conn, [pattern_a, pattern_a2], category_id=category_a)
+
+    db.move_pattern(conn, pattern_a2, category_b)
+
+    assert db.get_practice_set(conn, same)["type_id"] is None
+    assert [row["category_name"] for row in db.list_practice_items(conn, same)] == [
+        "因數與倍數",
+        "指數",
+    ]
+    cross = _mixed_set(conn, [pattern_a, pattern_b], category_id=None)
+
+    db.move_pattern(conn, pattern_a, category_b)
+
+    assert db.get_practice_set(conn, cross)["type_id"] == category_b
+    assert db.get_practice_set(conn, same)["type_id"] == category_b
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_move_pattern_same_name_merge_updates_practice_items(conn):
+    _, pattern_a, category_b, pattern_b = _two_categories_with_patterns(conn)
+    same_name = db.upsert_pattern(conn, category_b, "最大公因數")
+    mixed = _mixed_set(conn, [pattern_a, pattern_b], category_id=None)
+
+    moved = db.move_pattern(conn, pattern_a, category_b)
+
+    assert moved == same_name
+    assert db.get_pattern(conn, pattern_a) is None
+    assert [item["pattern_id"] for item in db.list_practice_items(conn, mixed)] == [
+        same_name,
+        pattern_b,
+    ]
+    assert db.get_practice_set(conn, mixed)["type_id"] == category_b
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_merge_categories_updates_practice_items_and_mixed_sets(conn):
+    category_a, pattern_a, category_b, pattern_b = _two_categories_with_patterns(conn)
+    same_name = db.upsert_pattern(conn, category_b, "最大公因數")
+    single = db.create_practice_set(
+        conn, pattern_id=pattern_a, category_id=category_a, items=[(1, "單", None, "1")]
+    )
+    cross = _mixed_set(conn, [pattern_a, pattern_b], category_id=None)
+
+    db.merge_categories(conn, category_a, category_b)
+
+    assert db.get_practice_set(conn, single)["pattern_id"] == same_name
+    assert db.get_practice_set(conn, single)["type_id"] == category_b
+    assert [item["pattern_id"] for item in db.list_practice_items(conn, single)] == [same_name]
+    assert db.get_practice_set(conn, cross)["type_id"] == category_b
+    assert [item["pattern_id"] for item in db.list_practice_items(conn, cross)] == [
+        same_name,
+        pattern_b,
+    ]
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []

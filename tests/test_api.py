@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import config, db, images
-from app.agent.service import FakeSolver
+from app.agent.service import FakeSolver, LlmNotConfiguredError, SolverError
 from app.deps import get_solver
 from app.main import app
 
@@ -971,7 +971,11 @@ def test_practice_records_agent_call(client: TestClient):
     finally:
         conn.close()
 
-    assert [row["kind"] for row in rows] == ["solve_problem", "generate_practice"]
+    assert [row["kind"] for row in rows] == [
+        "solve_problem",
+        "generate_practice",
+        "generate_practice",
+    ]
     assert all(row["ok"] == 1 for row in rows)
 
 
@@ -1092,3 +1096,206 @@ def test_ui_assets_bypass_browser_cache(client: TestClient):
         assert response.status_code == 200
         assert "no-store" in response.headers["cache-control"]
     assert ".practice-shell" in client.get("/app.css").text
+
+
+def _seed_patterns(*specs: tuple[str, str]) -> list[int]:
+    """直接在資料庫建立（大分類，題型）並回傳題型 id，不經過拍題。"""
+    conn = db.connect(config.DB_PATH)
+    try:
+        return [
+            db.upsert_pattern(conn, db.upsert_category(conn, category), pattern)
+            for category, pattern in specs
+        ]
+    finally:
+        conn.close()
+
+
+def _generate_calls() -> list[tuple[str, int]]:
+    """回傳 agent_call 裡每次出題的（題型 prompt 結尾，成功與否）。"""
+    conn = db.connect(config.DB_PATH)
+    try:
+        rows = conn.execute(
+            "SELECT prompt, ok FROM agent_call WHERE kind = 'generate_practice' ORDER BY id"
+        ).fetchall()
+    finally:
+        conn.close()
+    return [(row["prompt"], row["ok"]) for row in rows]
+
+
+def _count_rows(table: str) -> int:
+    conn = db.connect(config.DB_PATH)
+    try:
+        return conn.execute(f"SELECT COUNT(*) AS n FROM {table}").fetchone()["n"]  # noqa: S608
+    finally:
+        conn.close()
+
+
+def test_practice_set_allows_twenty_items_and_caps_above(client: TestClient):
+    (pattern_id,) = _seed_patterns(("因數與倍數", "最大公因數"))
+
+    ok = client.post("/api/practice-sets", json={"pattern_id": pattern_id, "count": 20})
+    too_many = client.post("/api/practice-sets", json={"pattern_id": pattern_id, "count": 21})
+
+    assert ok.status_code == 201
+    assert [item["no"] for item in ok.json()["items"]] == list(range(1, 21))
+    assert too_many.status_code == 422
+
+
+def test_practice_set_multi_pattern_same_category_splits_quotas_and_attaches_guides(
+    client: TestClient,
+):
+    first, second = _seed_patterns(("因數與倍數", "最大公因數"), ("因數與倍數", "最小公倍數"))
+    client.patch(f"/api/patterns/{first}/guide", json=CUSTOM_GUIDE)
+
+    response = client.post("/api/practice-sets", json={"pattern_ids": [first, second], "count": 5})
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["pattern_id"] is None
+    assert body["pattern_name"] is None
+    assert body["pattern_guide"] is None
+    assert body["category_name"] == "因數與倍數"
+    assert [item["no"] for item in body["items"]] == [1, 2, 3, 4, 5]
+    per_pattern = [item["pattern_id"] for item in body["items"]]
+    assert sorted(per_pattern.count(pid) for pid in (first, second)) == [2, 3]
+    assert {item["pattern_name"] for item in body["items"]} == {"最大公因數", "最小公倍數"}
+    assert body["pattern_guides"] == {str(first): CUSTOM_GUIDE}
+    stored = client.get("/api/practice-sets").json()[0]
+    assert stored["category_name"] == "因數與倍數"
+    assert [item["pattern_id"] for item in stored["items"]] == per_pattern
+
+
+def test_practice_set_multi_pattern_cross_category_clears_top_level_category_and_updates_stats(
+    client: TestClient,
+):
+    first, second = _seed_patterns(("因數與倍數", "最大公因數"), ("指數", "指數律"))
+
+    created = client.post(
+        "/api/practice-sets", json={"pattern_ids": [first, second], "count": 4}
+    ).json()
+    target = next(item for item in created["items"] if item["pattern_id"] == second)
+    client.post(f"/api/practice-sets/{created['id']}/items/{target['no']}/accept")
+
+    assert created["category_name"] is None
+    assert created["pattern_id"] is None
+    stats = {
+        row["id"]: row
+        for row in client.get("/api/patterns", params={"include_empty": "true"}).json()
+    }
+    assert stats[first]["practice_set_count"] == 1
+    assert stats[second]["practice_set_count"] == 1
+    assert stats[first]["accepted_count"] == 0
+    assert stats[second]["accepted_count"] == 1
+    logged = client.get("/api/practice-sets").json()[0]
+    assert logged["category_name"] is None
+    assert {item["category_name"] for item in logged["items"]} == {"因數與倍數", "指數"}
+
+
+def test_practice_set_samples_patterns_when_selection_exceeds_count(client: TestClient):
+    ids = _seed_patterns(*[("因數與倍數", f"題型{index}") for index in range(4)])
+
+    response = client.post("/api/practice-sets", json={"pattern_ids": ids, "count": 3})
+
+    assert response.status_code == 201
+    chosen = [item["pattern_id"] for item in response.json()["items"]]
+    assert len(chosen) == 3
+    assert len(set(chosen)) == 3
+    assert set(chosen) <= set(ids)
+
+
+def test_practice_set_deduplicates_pattern_ids_and_rejects_unknown_or_empty(client: TestClient):
+    first, _ = _seed_patterns(("因數與倍數", "最大公因數"), ("指數", "指數律"))
+
+    deduped = client.post("/api/practice-sets", json={"pattern_ids": [first, first], "count": 2})
+    unknown = client.post("/api/practice-sets", json={"pattern_ids": [first, 999], "count": 2})
+    empty = client.post("/api/practice-sets", json={"count": 2})
+
+    assert deduped.status_code == 201
+    assert deduped.json()["pattern_id"] == first
+    assert deduped.json()["pattern_name"] == "最大公因數"
+    assert unknown.status_code == 404
+    assert unknown.json()["detail"]["reason"] == "pattern_not_found"
+    assert empty.status_code == 422
+    assert _count_rows("practice_set") == 1
+
+
+class FlakySolver(FakeSolver):
+    """指定題型的前幾次出題會失敗，其餘照常。"""
+
+    def __init__(self, bad_pattern: str, failures: int) -> None:
+        self.bad_pattern = bad_pattern
+        self.failures = failures
+
+    async def generate_practice(self, pattern_name: str, count: int):
+        if pattern_name == self.bad_pattern and self.failures > 0:
+            self.failures -= 1
+            raise SolverError("模型出的類題不合格")
+        return await super().generate_practice(pattern_name, count)
+
+
+def test_practice_set_retries_once_when_one_pattern_fails_transiently(client: TestClient):
+    first, second = _seed_patterns(("因數與倍數", "最大公因數"), ("因數與倍數", "最小公倍數"))
+    solver = FlakySolver("最小公倍數", failures=1)
+    app.dependency_overrides[get_solver] = lambda: solver
+
+    response = client.post("/api/practice-sets", json={"pattern_ids": [first, second], "count": 4})
+
+    assert response.status_code == 201
+    assert len(response.json()["items"]) == 4
+    calls = _generate_calls()
+    assert len(calls) == 5
+    assert sorted(ok for _, ok in calls) == [0, 1, 1, 1, 1]
+
+
+def test_practice_set_returns_502_without_saving_when_retry_exhausted(client: TestClient):
+    first, second = _seed_patterns(("因數與倍數", "最大公因數"), ("因數與倍數", "最小公倍數"))
+    solver = FlakySolver("最小公倍數", failures=2)
+    app.dependency_overrides[get_solver] = lambda: solver
+
+    response = client.post("/api/practice-sets", json={"pattern_ids": [first, second], "count": 4})
+
+    assert response.status_code == 502
+    assert response.json()["detail"]["reason"] == "agent_failed"
+    assert _count_rows("practice_set") == 0
+    assert _count_rows("practice_item") == 0
+    assert [ok for _, ok in _generate_calls()].count(0) == 2
+    conn = db.connect(config.DB_PATH)
+    try:
+        events = [row["event"] for row in conn.execute("SELECT event FROM app_log")]
+    finally:
+        conn.close()
+    assert "practice_failed" in events
+
+
+def test_practice_set_returns_503_without_retrying_when_llm_not_configured(client: TestClient):
+    first, second = _seed_patterns(("因數與倍數", "最大公因數"), ("指數", "指數律"))
+
+    class NotConfigured(FakeSolver):
+        async def generate_practice(self, pattern_name: str, count: int):
+            raise LlmNotConfiguredError("還沒設定模型連線")
+
+    app.dependency_overrides[get_solver] = NotConfigured
+
+    response = client.post("/api/practice-sets", json={"pattern_ids": [first, second], "count": 4})
+
+    assert response.status_code == 503
+    assert response.json()["detail"]["reason"] == "llm_not_configured"
+    assert len(_generate_calls()) == 1
+    assert _count_rows("practice_set") == 0
+
+
+def test_practice_log_returns_item_patterns_and_guides_for_mixed_sets(client: TestClient):
+    first, second = _seed_patterns(("因數與倍數", "最大公因數"), ("指數", "指數律"))
+    client.patch(f"/api/patterns/{second}/guide", json=CUSTOM_GUIDE)
+    client.post("/api/practice-sets", json={"pattern_ids": [first, second], "count": 2})
+    client.post("/api/practice-sets", json={"pattern_id": first, "count": 1})
+
+    single, mixed = client.get("/api/practice-sets").json()
+
+    assert single["pattern_id"] == first
+    assert single["pattern_name"] == "最大公因數"
+    assert single["items"][0]["pattern_id"] == first
+    assert mixed["pattern_id"] is None
+    assert mixed["pattern_name"] is None
+    assert mixed["pattern_guides"] == {str(second): CUSTOM_GUIDE}
+    assert {item["pattern_name"] for item in mixed["items"]} == {"最大公因數", "指數律"}

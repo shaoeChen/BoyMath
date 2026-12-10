@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS solution_step (
 
 CREATE TABLE IF NOT EXISTS practice_set (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  type_id    INTEGER NOT NULL REFERENCES problem_type(id),
+  type_id    INTEGER REFERENCES problem_type(id),
   pattern_id INTEGER REFERENCES pattern(id),
   created_at TEXT NOT NULL
 );
@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS practice_item (
   tip             TEXT,
   answer          TEXT,
   accepted_at     TEXT,
+  pattern_id      INTEGER REFERENCES pattern(id),
   UNIQUE (practice_set_id, item_no)
 );
 
@@ -159,14 +160,65 @@ def _backfill_patterns(conn: sqlite3.Connection) -> None:
         pattern_id = _first_pattern_id(conn, problem["type_id"])
         conn.execute("UPDATE problem SET pattern_id = ? WHERE id = ?", (pattern_id, problem["id"]))
 
-    sets = conn.execute("SELECT id, type_id FROM practice_set WHERE pattern_id IS NULL").fetchall()
+    # 多題型練習組的 pattern_id 本來就是 NULL，只補還沒有任何類題歸屬的舊練習組。
+    sets = conn.execute(
+        "SELECT ps.id, ps.type_id FROM practice_set AS ps"
+        " WHERE ps.pattern_id IS NULL AND ps.type_id IS NOT NULL"
+        " AND NOT EXISTS (SELECT 1 FROM practice_item AS pi"
+        "   WHERE pi.practice_set_id = ps.id AND pi.pattern_id IS NOT NULL)"
+    ).fetchall()
     for practice_set in sets:
         pattern_id = _first_pattern_id(conn, practice_set["type_id"])
         conn.execute(
             "UPDATE practice_set SET pattern_id = ? WHERE id = ?",
             (pattern_id, practice_set["id"]),
         )
+    conn.execute(
+        "UPDATE practice_item SET pattern_id = ("
+        " SELECT ps.pattern_id FROM practice_set AS ps"
+        " WHERE ps.id = practice_item.practice_set_id)"
+        " WHERE pattern_id IS NULL AND EXISTS ("
+        " SELECT 1 FROM practice_set AS ps"
+        " WHERE ps.id = practice_item.practice_set_id AND ps.pattern_id IS NOT NULL)"
+    )
     conn.commit()
+
+
+def _rebuild_practice_set_if_needed(conn: sqlite3.Connection) -> None:
+    """舊資料庫的 practice_set.type_id 是 NOT NULL；重建資料表放寬成可空。"""
+    column = next(
+        (
+            row
+            for row in conn.execute("PRAGMA table_info(practice_set)")
+            if row["name"] == "type_id"
+        ),
+        None,
+    )
+    if column is None or column["notnull"] == 0:
+        return
+    conn.commit()
+    conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        conn.execute("BEGIN")
+        conn.execute(
+            "CREATE TABLE practice_set_new ("
+            " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " type_id INTEGER REFERENCES problem_type(id),"
+            " pattern_id INTEGER REFERENCES pattern(id),"
+            " created_at TEXT NOT NULL)"
+        )
+        conn.execute(
+            "INSERT INTO practice_set_new (id, type_id, pattern_id, created_at)"
+            " SELECT id, type_id, pattern_id, created_at FROM practice_set"
+        )
+        conn.execute("DROP TABLE practice_set")
+        conn.execute("ALTER TABLE practice_set_new RENAME TO practice_set")
+        conn.commit()
+    except sqlite3.Error:
+        conn.rollback()
+        raise
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
 
 
 def init_db(conn: sqlite3.Connection) -> None:
@@ -178,6 +230,8 @@ def init_db(conn: sqlite3.Connection) -> None:
     _add_column_if_missing(conn, "solution_step", "why", "TEXT")
     _add_column_if_missing(conn, "practice_set", "pattern_id", "INTEGER REFERENCES pattern(id)")
     _add_column_if_missing(conn, "practice_item", "accepted_at", "TEXT")
+    _add_column_if_missing(conn, "practice_item", "pattern_id", "INTEGER REFERENCES pattern(id)")
+    _rebuild_practice_set_if_needed(conn)
     _backfill_patterns(conn)
     conn.commit()
 
@@ -267,6 +321,19 @@ def get_pattern(conn: sqlite3.Connection, pattern_id: int) -> sqlite3.Row | None
     ).fetchone()
 
 
+def get_patterns_by_ids(conn: sqlite3.Connection, pattern_ids: Sequence[int]) -> list[sqlite3.Row]:
+    """一次取多個題型（含大分類名稱與題型卡）；不存在的 id 不會出現在結果裡。"""
+    if not pattern_ids:
+        return []
+    placeholders = ",".join("?" for _ in pattern_ids)
+    return conn.execute(
+        "SELECT pat.id, pat.category_id, pat.name, pat.guide_json, c.name AS category_name"
+        " FROM pattern AS pat JOIN problem_type AS c ON c.id = pat.category_id"
+        f" WHERE pat.id IN ({placeholders})",
+        tuple(pattern_ids),
+    ).fetchall()
+
+
 def list_patterns_by_category(conn: sqlite3.Connection, category_id: int) -> list[sqlite3.Row]:
     """列出某個大分類底下的題型與題目數。"""
     return conn.execute(
@@ -280,20 +347,19 @@ def list_patterns_by_category(conn: sqlite3.Connection, category_id: int) -> lis
 
 
 def get_pattern_stats(conn: sqlite3.Connection, pattern_id: int) -> sqlite3.Row:
-    """從 practice_set 與 practice_item 算出題型的出題次數、上次時間、今天次數與驗收統計。"""
+    """依類題歸屬算出題型的出題次數、上次時間、今天次數與驗收統計。"""
     return conn.execute(
-        "SELECT COUNT(*) AS practice_set_count,"
-        " MAX(created_at) AS last_generated_at,"
-        " COALESCE(SUM(CASE WHEN date(created_at, 'localtime') = date('now', 'localtime')"
-        "   THEN 1 ELSE 0 END), 0) AS generated_today_count,"
-        " (SELECT COUNT(*) FROM practice_item AS pi"
-        "   JOIN practice_set AS ps2 ON ps2.id = pi.practice_set_id"
-        "   WHERE ps2.pattern_id = ? AND pi.accepted_at IS NOT NULL) AS accepted_count,"
-        " (SELECT MAX(pi.accepted_at) FROM practice_item AS pi"
-        "   JOIN practice_set AS ps2 ON ps2.id = pi.practice_set_id"
-        "   WHERE ps2.pattern_id = ?) AS last_accepted_at"
-        " FROM practice_set WHERE pattern_id = ?",
-        (pattern_id, pattern_id, pattern_id),
+        "SELECT COUNT(DISTINCT pi.practice_set_id) AS practice_set_count,"
+        " MAX(ps.created_at) AS last_generated_at,"
+        " COUNT(DISTINCT CASE WHEN date(ps.created_at, 'localtime') = date('now', 'localtime')"
+        "   THEN ps.id END) AS generated_today_count,"
+        " COALESCE(SUM(CASE WHEN pi.accepted_at IS NOT NULL THEN 1 ELSE 0 END), 0)"
+        "   AS accepted_count,"
+        " MAX(pi.accepted_at) AS last_accepted_at"
+        " FROM practice_item AS pi"
+        " JOIN practice_set AS ps ON ps.id = pi.practice_set_id"
+        " WHERE pi.pattern_id = ?",
+        (pattern_id,),
     ).fetchone()
 
 
@@ -317,20 +383,21 @@ def list_patterns(
         "SELECT pat.id, pat.category_id, pat.name, pat.guide_json,"
         " c.name AS category_name,"
         " (SELECT COUNT(*) FROM problem AS p WHERE p.pattern_id = pat.id) AS problem_count,"
-        " (SELECT COUNT(*) FROM practice_set AS ps WHERE ps.pattern_id = pat.id)"
-        "   AS practice_set_count,"
-        " (SELECT MAX(ps.created_at) FROM practice_set AS ps WHERE ps.pattern_id = pat.id)"
-        "   AS last_generated_at,"
-        " (SELECT COUNT(*) FROM practice_set AS ps WHERE ps.pattern_id = pat.id"
+        " (SELECT COUNT(DISTINCT pi.practice_set_id) FROM practice_item AS pi"
+        "   WHERE pi.pattern_id = pat.id) AS practice_set_count,"
+        " (SELECT MAX(ps.created_at) FROM practice_item AS pi"
+        "   JOIN practice_set AS ps ON ps.id = pi.practice_set_id"
+        "   WHERE pi.pattern_id = pat.id) AS last_generated_at,"
+        " (SELECT COUNT(DISTINCT pi.practice_set_id) FROM practice_item AS pi"
+        "   JOIN practice_set AS ps ON ps.id = pi.practice_set_id"
+        "   WHERE pi.pattern_id = pat.id"
         "   AND date(ps.created_at, 'localtime') = date('now', 'localtime'))"
         "   AS generated_today_count,"
         " (SELECT COUNT(*) FROM practice_item AS pi"
-        "   JOIN practice_set AS ps2 ON ps2.id = pi.practice_set_id"
-        "   WHERE ps2.pattern_id = pat.id AND pi.accepted_at IS NOT NULL)"
+        "   WHERE pi.pattern_id = pat.id AND pi.accepted_at IS NOT NULL)"
         "   AS accepted_count,"
         " (SELECT MAX(pi.accepted_at) FROM practice_item AS pi"
-        "   JOIN practice_set AS ps2 ON ps2.id = pi.practice_set_id"
-        "   WHERE ps2.pattern_id = pat.id)"
+        "   WHERE pi.pattern_id = pat.id)"
         "   AS last_accepted_at"
         " FROM pattern AS pat JOIN problem_type AS c ON c.id = pat.category_id"
         f" WHERE {where}"
@@ -366,6 +433,36 @@ def rename_category(conn: sqlite3.Connection, category_id: int, name: str) -> No
     conn.commit()
 
 
+def _multi_pattern_set_ids(
+    conn: sqlite3.Connection, *, pattern_id: int | None = None, category_id: int | None = None
+) -> list[int]:
+    """找出含指定題型（或指定大分類底下題型）的多題型練習組。"""
+    rows = conn.execute(
+        "SELECT DISTINCT pi.practice_set_id FROM practice_item AS pi"
+        " JOIN practice_set AS ps ON ps.id = pi.practice_set_id"
+        " JOIN pattern AS pat ON pat.id = pi.pattern_id"
+        " WHERE ps.pattern_id IS NULL AND (pi.pattern_id = ? OR pat.category_id = ?)",
+        (pattern_id, category_id),
+    ).fetchall()
+    return [int(row["practice_set_id"]) for row in rows]
+
+
+def _sync_multi_pattern_set_categories(conn: sqlite3.Connection, set_ids: Sequence[int]) -> None:
+    """依類題現在所屬的大分類重算多題型練習組的 type_id：同一個大分類填 id，跨大分類填 NULL。"""
+    for set_id in set_ids:
+        categories = conn.execute(
+            "SELECT DISTINCT pat.category_id FROM practice_item AS pi"
+            " JOIN pattern AS pat ON pat.id = pi.pattern_id"
+            " WHERE pi.practice_set_id = ?",
+            (set_id,),
+        ).fetchall()
+        type_id = int(categories[0]["category_id"]) if len(categories) == 1 else None
+        conn.execute(
+            "UPDATE practice_set SET type_id = ? WHERE id = ? AND pattern_id IS NULL",
+            (type_id, set_id),
+        )
+
+
 def move_pattern(conn: sqlite3.Connection, pattern_id: int, category_id: int) -> int:
     """把題型搬到另一個大分類；同名題型合併，回傳搬完後的題型 id。"""
     now = utc_now()
@@ -375,6 +472,7 @@ def move_pattern(conn: sqlite3.Connection, pattern_id: int, category_id: int) ->
             (pattern_id,),
         ).fetchone()
         assert source is not None
+        mixed_set_ids = _multi_pattern_set_ids(conn, pattern_id=pattern_id)
         existing = conn.execute(
             "SELECT id, guide_json FROM pattern WHERE category_id = ? AND name = ?",
             (category_id, source["name"]),
@@ -388,6 +486,10 @@ def move_pattern(conn: sqlite3.Connection, pattern_id: int, category_id: int) ->
             conn.execute(
                 "UPDATE practice_set SET pattern_id = ?, type_id = ? WHERE pattern_id = ?",
                 (target_id, category_id, pattern_id),
+            )
+            conn.execute(
+                "UPDATE practice_item SET pattern_id = ? WHERE pattern_id = ?",
+                (target_id, pattern_id),
             )
             if existing["guide_json"] is None and source["guide_json"] is not None:
                 conn.execute(
@@ -409,6 +511,7 @@ def move_pattern(conn: sqlite3.Connection, pattern_id: int, category_id: int) ->
                 "UPDATE practice_set SET type_id = ? WHERE pattern_id = ?",
                 (category_id, pattern_id),
             )
+        _sync_multi_pattern_set_categories(conn, mixed_set_ids)
         conn.commit()
         return target_id
     except sqlite3.Error:
@@ -439,6 +542,9 @@ def merge_patterns(conn: sqlite3.Connection, source_id: int, target_id: int) -> 
         conn.execute(
             "UPDATE practice_set SET pattern_id = ? WHERE pattern_id = ?", (target_id, source_id)
         )
+        conn.execute(
+            "UPDATE practice_item SET pattern_id = ? WHERE pattern_id = ?", (target_id, source_id)
+        )
         if target["guide_json"] is None and source["guide_json"] is not None:
             conn.execute(
                 "UPDATE pattern SET guide_json = ?, updated_at = ? WHERE id = ?",
@@ -451,53 +557,64 @@ def merge_patterns(conn: sqlite3.Connection, source_id: int, target_id: int) -> 
         raise
 
 
+def _merge_category_pattern(
+    conn: sqlite3.Connection, pattern: sqlite3.Row, target_id: int, now: str
+) -> None:
+    """把來源大分類的一個題型併進目標：同名合併，否則整個搬過去。"""
+    existing = conn.execute(
+        "SELECT id, guide_json FROM pattern WHERE category_id = ? AND name = ?",
+        (target_id, pattern["name"]),
+    ).fetchone()
+    if existing is None:
+        conn.execute(
+            "UPDATE pattern SET category_id = ?, updated_at = ? WHERE id = ?",
+            (target_id, now, pattern["id"]),
+        )
+        conn.execute(
+            "UPDATE problem SET type_id = ? WHERE pattern_id = ?", (target_id, pattern["id"])
+        )
+        conn.execute(
+            "UPDATE practice_set SET type_id = ? WHERE pattern_id = ?", (target_id, pattern["id"])
+        )
+        return
+    target_pattern_id = int(existing["id"])
+    conn.execute(
+        "UPDATE problem SET pattern_id = ?, type_id = ? WHERE pattern_id = ?",
+        (target_pattern_id, target_id, pattern["id"]),
+    )
+    conn.execute(
+        "UPDATE practice_set SET pattern_id = ?, type_id = ? WHERE pattern_id = ?",
+        (target_pattern_id, target_id, pattern["id"]),
+    )
+    conn.execute(
+        "UPDATE practice_item SET pattern_id = ? WHERE pattern_id = ?",
+        (target_pattern_id, pattern["id"]),
+    )
+    if existing["guide_json"] is None and pattern["guide_json"] is not None:
+        conn.execute(
+            "UPDATE pattern SET guide_json = ?, updated_at = ? WHERE id = ?",
+            (pattern["guide_json"], now, target_pattern_id),
+        )
+    conn.execute("DELETE FROM pattern WHERE id = ?", (pattern["id"],))
+
+
 def merge_categories(conn: sqlite3.Connection, source_id: int, target_id: int) -> None:
     """把來源大分類的題型與題目併到目標；同名題型合併，來源大分類刪除。"""
     now = utc_now()
     try:
+        mixed_set_ids = _multi_pattern_set_ids(conn, category_id=source_id)
         source_patterns = conn.execute(
             "SELECT id, name, guide_json FROM pattern WHERE category_id = ? ORDER BY id",
             (source_id,),
         ).fetchall()
         for pattern in source_patterns:
-            existing = conn.execute(
-                "SELECT id, guide_json FROM pattern WHERE category_id = ? AND name = ?",
-                (target_id, pattern["name"]),
-            ).fetchone()
-            if existing is not None:
-                target_pattern_id = int(existing["id"])
-                conn.execute(
-                    "UPDATE problem SET pattern_id = ?, type_id = ? WHERE pattern_id = ?",
-                    (target_pattern_id, target_id, pattern["id"]),
-                )
-                conn.execute(
-                    "UPDATE practice_set SET pattern_id = ?, type_id = ? WHERE pattern_id = ?",
-                    (target_pattern_id, target_id, pattern["id"]),
-                )
-                if existing["guide_json"] is None and pattern["guide_json"] is not None:
-                    conn.execute(
-                        "UPDATE pattern SET guide_json = ?, updated_at = ? WHERE id = ?",
-                        (pattern["guide_json"], now, target_pattern_id),
-                    )
-                conn.execute("DELETE FROM pattern WHERE id = ?", (pattern["id"],))
-            else:
-                conn.execute(
-                    "UPDATE pattern SET category_id = ?, updated_at = ? WHERE id = ?",
-                    (target_id, now, pattern["id"]),
-                )
-                conn.execute(
-                    "UPDATE problem SET type_id = ? WHERE pattern_id = ?",
-                    (target_id, pattern["id"]),
-                )
-                conn.execute(
-                    "UPDATE practice_set SET type_id = ? WHERE pattern_id = ?",
-                    (target_id, pattern["id"]),
-                )
+            _merge_category_pattern(conn, pattern, target_id, now)
 
         conn.execute("UPDATE problem SET type_id = ? WHERE type_id = ?", (target_id, source_id))
         conn.execute(
             "UPDATE practice_set SET type_id = ? WHERE type_id = ?", (target_id, source_id)
         )
+        _sync_multi_pattern_set_categories(conn, mixed_set_ids)
         conn.execute("DELETE FROM problem_type WHERE id = ?", (source_id,))
         conn.commit()
     except sqlite3.Error:
@@ -691,14 +808,32 @@ def set_problem_pattern(
     conn.commit()
 
 
+PracticeItemInput = (
+    tuple[int, str, str | None, str | None] | tuple[int, str, str | None, str | None, int | None]
+)
+
+
+def _normalize_practice_item(
+    item: PracticeItemInput, default_pattern_id: int | None
+) -> tuple[int, str, str | None, str | None, int | None]:
+    """把 4 欄或 5 欄的類題補成 5 欄；沒有指定歸屬時用練習組的題型。"""
+    no, text, tip, answer, *rest = item
+    pattern_id = rest[0] if rest else default_pattern_id
+    return no, text, tip, answer, pattern_id
+
+
 def create_practice_set(
     conn: sqlite3.Connection,
     *,
-    pattern_id: int,
-    category_id: int,
-    items: Sequence[tuple[int, str, str | None, str | None]],
+    pattern_id: int | None,
+    category_id: int | None,
+    items: Sequence[PracticeItemInput],
 ) -> int:
-    """寫入一個練習組與它的類題，回傳練習組 id。"""
+    """寫入一個練習組與它的類題，回傳練習組 id。
+
+    多題型練習組的 `pattern_id` 為 None，每道類題各自帶自己的題型；
+    跨大分類時 `category_id` 也為 None。
+    """
     now = utc_now()
     cursor = conn.execute(
         "INSERT INTO practice_set (type_id, pattern_id, created_at) VALUES (?, ?, ?)",
@@ -706,9 +841,9 @@ def create_practice_set(
     )
     set_id = int(cursor.lastrowid or 0)
     conn.executemany(
-        "INSERT INTO practice_item (practice_set_id, item_no, problem_text, tip, answer)"
-        " VALUES (?, ?, ?, ?, ?)",
-        [(set_id, no, text, tip, answer) for no, text, tip, answer in items],
+        "INSERT INTO practice_item (practice_set_id, item_no, problem_text, tip, answer,"
+        " pattern_id) VALUES (?, ?, ?, ?, ?, ?)",
+        [(set_id, *_normalize_practice_item(item, pattern_id)) for item in items],
     )
     conn.commit()
     return set_id
@@ -722,10 +857,14 @@ def get_practice_set(conn: sqlite3.Connection, set_id: int) -> sqlite3.Row | Non
 
 
 def list_practice_items(conn: sqlite3.Connection, set_id: int) -> list[sqlite3.Row]:
-    """取得練習組底下的類題，依序號排序。"""
+    """取得練習組底下的類題（含歸屬題型），依序號排序。"""
     return conn.execute(
-        "SELECT item_no, problem_text, tip, answer FROM practice_item"
-        " WHERE practice_set_id = ? ORDER BY item_no",
+        "SELECT pi.item_no, pi.problem_text, pi.tip, pi.answer, pi.pattern_id,"
+        " pat.name AS pattern_name, c.name AS category_name"
+        " FROM practice_item AS pi"
+        " LEFT JOIN pattern AS pat ON pat.id = pi.pattern_id"
+        " LEFT JOIN problem_type AS c ON c.id = pat.category_id"
+        " WHERE pi.practice_set_id = ? ORDER BY pi.item_no",
         (set_id,),
     ).fetchall()
 
@@ -755,14 +894,19 @@ def list_practice_sets(conn: sqlite3.Connection, *, limit: int = 50) -> list[sql
 def list_practice_items_for_sets(
     conn: sqlite3.Connection, set_ids: Sequence[int]
 ) -> list[sqlite3.Row]:
-    """取得多張練習組底下的類題（含驗收時間），依組與序號排序。"""
+    """取得多張練習組底下的類題（含驗收時間與歸屬題型），依組與序號排序。"""
     if not set_ids:
         return []
     placeholders = ",".join("?" for _ in set_ids)
     return conn.execute(
-        "SELECT practice_set_id, item_no, problem_text, tip, answer, accepted_at"
-        f" FROM practice_item WHERE practice_set_id IN ({placeholders})"
-        " ORDER BY practice_set_id, item_no",
+        "SELECT pi.practice_set_id, pi.item_no, pi.problem_text, pi.tip, pi.answer,"
+        " pi.accepted_at, pi.pattern_id, pat.name AS pattern_name,"
+        " pat.guide_json AS pattern_guide_json, c.name AS category_name"
+        " FROM practice_item AS pi"
+        " LEFT JOIN pattern AS pat ON pat.id = pi.pattern_id"
+        " LEFT JOIN problem_type AS c ON c.id = pat.category_id"
+        f" WHERE pi.practice_set_id IN ({placeholders})"
+        " ORDER BY pi.practice_set_id, pi.item_no",
         tuple(set_ids),
     ).fetchall()
 

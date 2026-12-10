@@ -28,7 +28,7 @@ const state = {
   revealed: 0,
   stream: null,
   lastImage: null,
-  selectedPattern: null,
+  selectedPatternIds: new Set(),
   guide: null,
   questions: [],
   questionRevealed: 0,
@@ -1806,6 +1806,17 @@ function practicePatternsForView() {
 function renderPracticeTopics() {
   const box = qs('#practiceTopics');
   box.replaceChildren();
+  const allTab = el('button', 'practice-tab');
+  allTab.type = 'button';
+  allTab.setAttribute('role', 'tab');
+  allTab.setAttribute('aria-selected', String(!state.practiceQuery && state.practiceTopic === null));
+  allTab.dataset.categoryId = 'all';
+  allTab.append(
+    el('span', '', '全部'),
+    el('span', 'practice-tab-count', String(state.practicePatterns.length)),
+  );
+  allTab.addEventListener('click', () => selectPracticeTopic(null));
+  box.appendChild(allTab);
   state.practiceCategories.forEach((category) => {
     const tab = el('button', 'practice-tab');
     tab.type = 'button';
@@ -1821,15 +1832,110 @@ function renderPracticeTopics() {
     );
     const today = practiceTodayCount(category.id);
     if (today > 0) tab.append(el('span', 'practice-tab-today', `今天 ${today}`));
-    tab.addEventListener('click', () => {
-      state.practiceTopic = category.id;
-      state.practiceQuery = '';
-      qs('#practiceSearch').value = '';
-      renderPracticeTopics();
-      renderPracticeList();
-    });
+    const picked = categoryPatterns(category.id).filter((pattern) =>
+      state.selectedPatternIds.has(pattern.id),
+    ).length;
+    if (picked > 0) tab.append(el('span', 'practice-tab-selected', `已選 ${picked}`));
+    tab.addEventListener('click', () => selectPracticeTopic(category.id));
     box.appendChild(tab);
   });
+}
+
+function selectPracticeTopic(topic) {
+  state.practiceTopic = topic;
+  state.practiceQuery = '';
+  qs('#practiceSearch').value = '';
+  renderPracticeTopics();
+  renderPracticeList();
+}
+
+function categoryPatterns(categoryId) {
+  return state.practicePatterns.filter((pattern) => pattern.category_id === categoryId);
+}
+
+function selectedPracticePatterns() {
+  return state.practicePatterns.filter((pattern) => state.selectedPatternIds.has(pattern.id));
+}
+
+function refreshPracticeSelectionView() {
+  const picker = qs('.practice-picker');
+  const top = picker.scrollTop;
+  renderPracticeTopics();
+  renderPracticeList();
+  picker.scrollTop = top;
+  syncPracticeBar();
+}
+
+function togglePracticePattern(pattern) {
+  if (state.selectedPatternIds.has(pattern.id)) state.selectedPatternIds.delete(pattern.id);
+  else state.selectedPatternIds.add(pattern.id);
+  refreshPracticeSelectionView();
+}
+
+function toggleCategorySelection(category) {
+  const patterns = categoryPatterns(category.id);
+  const allSelected = patterns.every((pattern) => state.selectedPatternIds.has(pattern.id));
+  patterns.forEach((pattern) => {
+    if (allSelected) state.selectedPatternIds.delete(pattern.id);
+    else state.selectedPatternIds.add(pattern.id);
+  });
+  refreshPracticeSelectionView();
+}
+
+function createPracticePatternRow(pattern) {
+  const selected = state.selectedPatternIds.has(pattern.id);
+  const row = el('button', 'practice-row');
+  row.type = 'button';
+  row.dataset.patternId = String(pattern.id);
+  row.setAttribute('aria-pressed', String(selected));
+  row.appendChild(el('span', 'practice-check', selected ? '✓' : ''));
+  const main = el('span', 'practice-row-main');
+  main.appendChild(el('span', 'practice-row-name', pattern.name));
+  const meta = el('span', 'practice-row-meta');
+  meta.append(
+    `${pattern.problem_count} 題 · 出題 ${pattern.practice_set_count} 次 · 上次 ${formatPracticeLast(pattern.last_generated_at)}`,
+  );
+  if (pattern.generated_today_count > 0) {
+    meta.append(el('span', 'practice-row-today', ` 今天 ${pattern.generated_today_count} 次`));
+  }
+  if (pattern.accepted_count > 0) {
+    meta.append(
+      el(
+        'span',
+        'practice-row-accept',
+        ` 驗收 ${pattern.accepted_count} · 上次 ${formatAcceptTime(pattern.last_accepted_at, '未曾驗收')}`,
+      ),
+    );
+  }
+  main.appendChild(meta);
+  row.appendChild(main);
+  row.addEventListener('click', () => togglePracticePattern(pattern));
+  return row;
+}
+
+function renderPracticeGroup(category, patterns) {
+  const group = el('section', 'practice-group');
+  group.dataset.categoryId = String(category.id);
+  const all = categoryPatterns(category.id);
+  const picked = all.filter((pattern) => state.selectedPatternIds.has(pattern.id)).length;
+  const allSelected = all.length > 0 && picked === all.length;
+  const head = el('div', 'practice-group-head');
+  head.append(
+    el('span', 'practice-group-title', category.name),
+    el('span', 'practice-group-count', `${picked} / ${all.length}`),
+  );
+  const selectAll = el(
+    'button',
+    'practice-select-all',
+    allSelected ? '取消全選本類' : '全選本類',
+  );
+  selectAll.type = 'button';
+  selectAll.setAttribute('aria-pressed', String(allSelected));
+  selectAll.addEventListener('click', () => toggleCategorySelection(category));
+  head.appendChild(selectAll);
+  group.appendChild(head);
+  patterns.forEach((pattern) => group.appendChild(createPracticePatternRow(pattern)));
+  return group;
 }
 
 function renderPracticeList() {
@@ -1852,56 +1958,37 @@ function renderPracticeList() {
     );
     return;
   }
-  list.forEach((pattern) => {
-    const row = el('button', 'practice-row');
-    row.type = 'button';
-    row.dataset.patternId = String(pattern.id);
-    row.setAttribute(
-      'aria-pressed',
-      String(Boolean(state.selectedPattern) && state.selectedPattern.id === pattern.id),
-    );
-    if (query) row.appendChild(el('span', 'practice-row-topic', pattern.category_name));
-    row.appendChild(el('span', 'practice-row-name', pattern.name));
-    const meta = el('span', 'practice-row-meta');
-    meta.append(
-      `${pattern.problem_count} 題 · 出題 ${pattern.practice_set_count} 次 · 上次 ${formatPracticeLast(pattern.last_generated_at)}`,
-    );
-    if (pattern.generated_today_count > 0) {
-      meta.append(
-        el('span', 'practice-row-today', ` 今天 ${pattern.generated_today_count} 次`),
-      );
-    }
-    if (pattern.accepted_count > 0) {
-      meta.append(
-        el(
-          'span',
-          'practice-row-accept',
-          ` 驗收 ${pattern.accepted_count} · 上次 ${formatAcceptTime(pattern.last_accepted_at, '未曾驗收')}`,
-        ),
-      );
-    }
-    row.appendChild(meta);
-    row.addEventListener('click', () => {
-      state.selectedPattern = pattern;
-      box.querySelectorAll('.practice-row').forEach((item) => {
-        item.setAttribute(
-          'aria-pressed',
-          String(item.dataset.patternId === String(pattern.id)),
-        );
-      });
-      syncPracticeBar();
-    });
-    box.appendChild(row);
+  state.practiceCategories.forEach((category) => {
+    const patterns = list.filter((pattern) => pattern.category_id === category.id);
+    if (patterns.length) box.appendChild(renderPracticeGroup(category, patterns));
   });
 }
 
 function syncPracticeBar() {
-  const selected = state.selectedPattern;
-  qs('#practiceSelectedTopic').textContent = selected ? selected.category_name : '尚未選題型';
-  qs('#practiceSelectedName').textContent = selected ? selected.name : '先選一個題型';
+  const selected = selectedPracticePatterns();
+  const count = Number(qs('#countSelect').value);
+  const categoryNames = [...new Set(selected.map((pattern) => pattern.category_name))];
+  let topicText = '尚未選題型';
+  let nameText = '請勾選要練習的題型';
+  if (selected.length === 1) {
+    topicText = selected[0].category_name;
+    nameText = `已選 1 個題型 · ${selected[0].name}`;
+  } else if (selected.length > 1) {
+    topicText = categoryNames.length === 1 ? categoryNames[0] : `跨 ${categoryNames.length} 個大分類`;
+    nameText = `已選 ${selected.length} 個題型`;
+  }
+  qs('#practiceSelectedTopic').textContent = topicText;
+  qs('#practiceSelectedName').textContent = nameText;
+  qs('#btnClearPracticeSelection').classList.toggle('hidden', selected.length === 0);
+  const hint = qs('#practiceSampleHint');
+  const sampled = selected.length > count;
+  hint.classList.toggle('hidden', !sampled);
+  hint.textContent = sampled
+    ? `已選 ${selected.length} 個題型超過 ${count} 題，將隨機抽取 ${count} 個題型各出 1 題`
+    : '';
   const button = qs('#btnGenerate');
-  button.disabled = !selected || state.practiceBusy;
-  button.textContent = state.practiceBusy ? '出題中…' : `出 ${qs('#countSelect').value} 題`;
+  button.disabled = selected.length === 0 || state.practiceBusy;
+  button.textContent = state.practiceBusy ? '出題中…' : '開始出題';
 }
 
 function setPracticeStage(stage) {
@@ -1913,7 +2000,6 @@ function setPracticeStage(stage) {
 }
 
 function changePracticePattern() {
-  state.selectedPattern = null;
   state.practiceQuery = '';
   qs('#practiceSearch').value = '';
   renderPracticeEmpty();
@@ -1939,7 +2025,7 @@ async function loadPracticeTypes() {
   panel.dataset.stage = 'pick';
   state.practiceBusy = false;
   state.practiceQuery = '';
-  state.selectedPattern = null;
+  state.selectedPatternIds.clear();
   qs('#practiceSearch').value = '';
   qs('#practiceSort').value = state.practiceSort;
   qs('#countSelect').disabled = false;
@@ -1953,15 +2039,7 @@ async function loadPracticeTypes() {
     state.practiceCategories = [];
     state.practicePatterns = [];
   }
-  if (!state.practiceCategories.some((category) => category.id === state.practiceTopic)) {
-    const best = state.practiceCategories
-      .slice()
-      .sort(
-        (a, b) =>
-          b.pattern_count - a.pattern_count || a.name.localeCompare(b.name, 'zh-Hant'),
-      )[0];
-    state.practiceTopic = best ? best.id : null;
-  }
+  state.practiceTopic = null;
   renderPracticeTopics();
   renderPracticeList();
   syncPracticeBar();
@@ -1974,13 +2052,214 @@ async function refreshPracticePatterns() {
     toast(error.message);
     return;
   }
-  if (state.selectedPattern) {
-    state.selectedPattern =
-      state.practicePatterns.find((pattern) => pattern.id === state.selectedPattern.id) || null;
-  }
+  state.selectedPatternIds.forEach((id) => {
+    if (!state.practicePatterns.some((pattern) => pattern.id === id)) {
+      state.selectedPatternIds.delete(id);
+    }
+  });
   renderPracticeTopics();
   renderPracticeList();
   syncPracticeBar();
+}
+
+function isMixedPracticeSet(set) {
+  return set.pattern_id === null || set.pattern_id === undefined;
+}
+
+function uniqueSetPatterns(set) {
+  const seen = new Set();
+  const patterns = [];
+  (set.items || []).forEach((item) => {
+    const key = item.pattern_id ?? item.pattern_name ?? '';
+    if (seen.has(key)) return;
+    seen.add(key);
+    patterns.push({
+      id: item.pattern_id ?? null,
+      name: item.pattern_name || '未分類題型',
+      categoryName: item.category_name || '',
+    });
+  });
+  return patterns;
+}
+
+function createRevealPatternBox(set, item) {
+  const box = el('div', 'practice-reveal hidden');
+  const head = el('div', 'practice-reveal-head');
+  const label = [item.category_name, item.pattern_name].filter(Boolean).join(' · ') || '未分類題型';
+  head.appendChild(el('span', 'practice-reveal-tag', `題型：${label}`));
+
+  const guide = item.pattern_id ? (set.pattern_guides || {})[item.pattern_id] : null;
+  let guideBox = null;
+  if (guide) {
+    const toggle = el('button', 'practice-reveal-guide-btn', '展開題型卡');
+    toggle.type = 'button';
+    toggle.setAttribute('aria-expanded', 'false');
+    guideBox = el('div', 'practice-reveal-guide hidden');
+    let rendered = false;
+    toggle.addEventListener('click', () => {
+      if (!rendered) {
+        renderPatternGuide(guide, guideBox, {
+          patternId: item.pattern_id,
+          patternName: item.pattern_name,
+          categoryName: item.category_name,
+        });
+        rendered = true;
+      }
+      const hidden = guideBox.classList.toggle('hidden');
+      toggle.setAttribute('aria-expanded', String(!hidden));
+      toggle.textContent = hidden ? '展開題型卡' : '收起題型卡';
+    });
+    head.appendChild(toggle);
+  } else {
+    head.appendChild(el('span', 'text-xs text-muted', '（尚無題型卡）'));
+  }
+
+  box.appendChild(head);
+  if (guideBox) box.appendChild(guideBox);
+  return {
+    node: box,
+    reveal: () => box.classList.remove('hidden'),
+  };
+}
+
+const PRINT_ITEMS_PER_PAGE = 6;
+
+function formatPrintDate(value) {
+  const parsed = value ? new Date(value) : new Date();
+  const date = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}/${month}/${day}`;
+}
+
+function practiceSetTitle(set) {
+  if (isMixedPracticeSet(set)) {
+    return `混合練習（${uniqueSetPatterns(set).length} 題型 · 共 ${set.items.length} 題）`;
+  }
+  return [set.category_name, set.pattern_name].filter(Boolean).join(' · ') || '練習卷';
+}
+
+function renderPrintQuestionPage(set, chunk, pageIndex, totalPages) {
+  const page = el('section', 'print-page');
+  if (pageIndex === 0) {
+    const header = el('header', 'print-header');
+    const left = el('div', '');
+    left.append(
+      el('p', 'print-brand', 'BoyMath 考前練習卷'),
+      el('h1', 'print-title', practiceSetTitle(set)),
+      el(
+        'p',
+        'print-meta',
+        `練習組 #${set.id} · ${set.items.length} 題 · ${formatPrintDate(set.created_at)}`,
+      ),
+    );
+    const right = el('div', 'print-student');
+    const setIdLine = el('p', 'print-set-id', `#${set.id}`);
+    const nameLine = el('p', '', '姓名：＿＿＿＿＿＿＿＿');
+    const dateLine = el('p', '', '日期：＿＿＿／＿＿／＿＿');
+    right.append(setIdLine, nameLine, dateLine);
+    header.append(left, right);
+    page.appendChild(header);
+  } else {
+    const header = el('header', 'print-header print-header--compact');
+    header.append(
+      el('span', 'print-set-id', `練習組 #${set.id}`),
+      el('span', 'print-meta', `${practiceSetTitle(set)} · 第 ${pageIndex + 1} / ${totalPages} 頁`),
+    );
+    page.appendChild(header);
+  }
+
+  const columns = el('div', 'print-columns');
+  const mid = Math.ceil(chunk.length / 2);
+  [chunk.slice(0, mid), chunk.slice(mid)].forEach((group) => {
+    const col = el('div', 'print-col');
+    group.forEach((item) => {
+      const itemNo = item.no ?? item.item_no;
+      const box = el('article', 'print-item');
+      box.appendChild(
+        renderRichText(el('p', 'print-item-problem'), `${itemNo}. ${item.problem_text}`),
+      );
+      const workspace = el('div', 'print-workspace');
+      workspace.appendChild(el('span', '', '答：＿＿＿＿＿＿＿＿'));
+      box.appendChild(workspace);
+      col.appendChild(box);
+    });
+    columns.appendChild(col);
+  });
+  page.appendChild(columns);
+  return page;
+}
+
+function renderPrintAnswersSection(set) {
+  const section = el('section', 'print-answers');
+  section.append(
+    el('h2', 'print-answers-title', `解答頁 · 練習組 #${set.id}`),
+    el('p', 'print-answers-meta', `${practiceSetTitle(set)} · ${formatPrintDate(set.created_at)}`),
+  );
+  const table = el('table', 'print-answer-table');
+  const thead = document.createElement('thead');
+  const headRow = document.createElement('tr');
+  ['題號', '答案', '所屬題型'].forEach((label) => {
+    headRow.appendChild(el('th', '', label));
+  });
+  thead.appendChild(headRow);
+  const tbody = document.createElement('tbody');
+  (set.items || []).forEach((item) => {
+    const itemNo = item.no ?? item.item_no;
+    const tr = el('tr', 'print-answer-row');
+    tr.appendChild(el('td', '', `第 ${itemNo} 題`));
+    const answerCell = document.createElement('td');
+    const answerSpan = el('span', '');
+    renderMath(item.answer || '—', answerSpan);
+    answerCell.appendChild(answerSpan);
+    const patternLabel =
+      [item.category_name, item.pattern_name].filter(Boolean).join(' · ') ||
+      set.pattern_name ||
+      '—';
+    tr.append(answerCell, el('td', '', patternLabel));
+    tbody.appendChild(tr);
+  });
+  table.append(thead, tbody);
+  section.appendChild(table);
+  return section;
+}
+
+function renderPrintSheet(set, { includeAnswers = false } = {}) {
+  const sheet = qs('#printSheet');
+  sheet.replaceChildren();
+  const items = set.items || [];
+  const totalPages = Math.max(1, Math.ceil(items.length / PRINT_ITEMS_PER_PAGE));
+  for (let pageIndex = 0; pageIndex < totalPages; pageIndex += 1) {
+    const start = pageIndex * PRINT_ITEMS_PER_PAGE;
+    const chunk = items.slice(start, start + PRINT_ITEMS_PER_PAGE);
+    sheet.appendChild(renderPrintQuestionPage(set, chunk, pageIndex, totalPages));
+  }
+  if (includeAnswers) {
+    sheet.appendChild(renderPrintAnswersSection(set));
+  }
+}
+
+function printPracticeSet(set, options) {
+  renderPrintSheet(set, options);
+  window.print();
+}
+
+function createPrintControls(set) {
+  const controls = el('div', 'practice-print-controls');
+  const option = el('label', 'practice-print-option');
+  const checkbox = document.createElement('input');
+  checkbox.type = 'checkbox';
+  checkbox.className = 'practice-print-checkbox';
+  checkbox.checked = false;
+  option.append(checkbox, el('span', '', '附解答頁'));
+  const printButton = practiceButton('列印考卷');
+  printButton.classList.add('practice-print-btn');
+  printButton.addEventListener('click', () =>
+    printPracticeSet(set, { includeAnswers: checkbox.checked }),
+  );
+  controls.append(option, printButton);
+  return controls;
 }
 
 /* ---------- 練習紀錄（ADR 0011：家長驗收） ---------- */
@@ -2063,21 +2342,39 @@ function renderPracticeLogSet(set) {
     progress.textContent = `${acceptedCount()}/${set.items.length} 已驗收`;
   };
 
+  const mixed = isMixedPracticeSet(set);
+  const patterns = uniqueSetPatterns(set);
   const head = el('button', 'practice-log-set-head');
   head.type = 'button';
   head.setAttribute('aria-expanded', 'false');
   head.append(
-    el('span', 'practice-log-set-name', set.pattern_name || '（題型已刪除）'),
+    el(
+      'span',
+      'practice-log-set-name',
+      mixed ? `混合練習（${patterns.length} 題型）` : set.pattern_name || '（題型已刪除）',
+    ),
     el(
       'span',
       'practice-log-set-meta',
-      `${set.category_name || '—'} · ${formatAcceptTime(set.created_at, '時間未知')}`,
+      mixed
+        ? `#${set.id} · ${set.category_name || '跨大分類'} · ${set.items.length} 題 · ${formatAcceptTime(set.created_at, '時間未知')}`
+        : `#${set.id} · ${set.category_name || '—'} · ${formatAcceptTime(set.created_at, '時間未知')}`,
     ),
     progress,
     caretIcon('practice-log-set-caret'),
   );
+  if (mixed && patterns.length) {
+    const tags = el('span', 'practice-log-set-tags');
+    patterns.forEach((pattern) => {
+      tags.appendChild(el('span', 'practice-log-set-tag', pattern.name));
+    });
+    head.appendChild(tags);
+  }
 
   const body = el('div', 'practice-log-set-body hidden');
+  const toolbar = el('div', 'practice-log-set-toolbar');
+  toolbar.append(el('span', 'practice-print-id', `練習組 #${set.id}`), createPrintControls(set));
+  body.appendChild(toolbar);
   set.items.forEach((item) =>
     body.appendChild(renderPracticeLogItem(set, item, refreshProgress)),
   );
@@ -2106,6 +2403,7 @@ function renderPracticeLogItem(set, item, onAcceptChange) {
   const answer = el('p', 'practice-log-item-answer hidden');
   const answerMath = el('span', '');
   answer.append('答案：', answerMath);
+  const revealBox = isMixedPracticeSet(set) ? createRevealPatternBox(set, item) : null;
   const steps = el('ol', 'space-y-2 mt-3 hidden');
 
   const acceptButton = practiceButton('');
@@ -2114,7 +2412,9 @@ function renderPracticeLogItem(set, item, onAcceptChange) {
   const stepsButton = practiceButton('看解題過程');
   const actions = el('div', 'flex flex-wrap gap-2 mt-3');
   actions.append(acceptButton, answerButton, stepsButton);
-  card.append(actions, answer, steps);
+  card.append(actions, answer);
+  if (revealBox) card.appendChild(revealBox.node);
+  card.appendChild(steps);
 
   const syncAccept = () => {
     const done = Boolean(item.accepted_at);
@@ -2147,6 +2447,7 @@ function renderPracticeLogItem(set, item, onAcceptChange) {
     renderMath(item.answer, answerMath);
     answer.classList.remove('hidden');
     answerButton.textContent = '收起答案';
+    if (revealBox) revealBox.reveal();
   };
 
   answerButton.addEventListener('click', () => {
@@ -2209,6 +2510,7 @@ function renderPracticeItem(out, set, item) {
   const answer = el('p', 'text-sm text-primary font-medium mt-3 hidden');
   const answerMath = el('span', '');
   answer.append('答案：', answerMath);
+  const revealBox = isMixedPracticeSet(set) ? createRevealPatternBox(set, item) : null;
 
   const steps = el('ol', 'space-y-2 mt-3 hidden');
 
@@ -2221,13 +2523,16 @@ function renderPracticeItem(out, set, item) {
   const actions = el('div', 'flex flex-wrap gap-2 mt-3');
   actions.append(answerButton, stepsButton);
   if (speechOn()) actions.append(speakAllButton);
-  card.append(actions, answer, steps);
+  card.append(actions, answer);
+  if (revealBox) card.appendChild(revealBox.node);
+  card.appendChild(steps);
   out.appendChild(card);
 
   const showAnswer = () => {
     renderMath(item.answer, answerMath);
     answer.classList.remove('hidden');
     answerButton.textContent = '收起答案';
+    if (revealBox) revealBox.reveal();
   };
 
   answerButton.addEventListener('click', () => {
@@ -2303,15 +2608,41 @@ function renderPracticeResult(set) {
   out.className = 'practice-result-body';
   out.replaceChildren();
 
+  const mixed = isMixedPracticeSet(set);
+  const patterns = uniqueSetPatterns(set);
   const head = el('div', 'practice-result-head');
   const titleBox = el('div', 'min-w-0');
-  titleBox.append(el('span', 'practice-eyebrow', `${set.category_name} · 出題結果`));
-  titleBox.append(el('h3', 'practice-result-title', set.pattern_name));
   titleBox.append(
-    el('p', 'practice-result-sub', '拿紙筆自己算，算完先對答案，錯了再看解題過程。'),
+    el(
+      'span',
+      'practice-eyebrow',
+      mixed
+        ? `#${set.id} · ${set.category_name || '跨大分類'} · 混合出題`
+        : `#${set.id} · ${set.category_name} · 出題結果`,
+    ),
+  );
+  titleBox.append(
+    el(
+      'h3',
+      'practice-result-title',
+      mixed
+        ? `混合練習 · 共 ${set.items.length} 題（涵蓋 ${patterns.length} 個題型）`
+        : set.pattern_name,
+    ),
+  );
+  titleBox.append(
+    el(
+      'p',
+      'practice-result-sub',
+      mixed
+        ? '先自己判斷題型再算；按「看答案」或「看解題過程」後才揭示題型與題型卡。'
+        : '拿紙筆自己算，算完先對答案，錯了再看解題過程。',
+    ),
   );
   const tools = el('div', 'practice-result-tools');
-  tools.append(el('span', 'practice-badge', `${set.items.length} 題`));
+  tools.append(
+    el('span', 'practice-badge', mixed ? `${patterns.length} 題型` : `${set.items.length} 題`),
+  );
   const change = el('button', 'practice-change', '換題型');
   change.type = 'button';
   change.addEventListener('click', changePracticePattern);
@@ -2319,13 +2650,18 @@ function renderPracticeResult(set) {
   head.append(titleBox, tools);
 
   const card = el('div', 'practice-result-card');
-  const guide = el('div', 'mb-4');
-  card.appendChild(guide);
-  renderPatternGuide(set.pattern_guide, guide, {
-    patternId: set.pattern_id,
-    patternName: set.pattern_name,
-    categoryName: set.category_name,
-  });
+  const printBar = el('div', 'practice-result-printbar');
+  printBar.append(el('span', 'practice-print-id', `練習組 #${set.id}`), createPrintControls(set));
+  card.appendChild(printBar);
+  if (!mixed) {
+    const guide = el('div', 'mb-4');
+    card.appendChild(guide);
+    renderPatternGuide(set.pattern_guide, guide, {
+      patternId: set.pattern_id,
+      patternName: set.pattern_name,
+      categoryName: set.category_name,
+    });
+  }
   set.items.forEach((item) => renderPracticeItem(card, set, item));
 
   const footer = el('div', 'practice-footer');
@@ -2341,8 +2677,9 @@ function renderPracticeResult(set) {
 }
 
 async function generatePractice() {
-  if (!state.selectedPattern) {
-    toast('先挑一個題型');
+  const patternIds = Array.from(state.selectedPatternIds);
+  if (!patternIds.length) {
+    toast('先挑至少一個題型');
     return;
   }
   if (state.practiceBusy) return;
@@ -2358,10 +2695,12 @@ async function generatePractice() {
     const set = await api('/api/practice-sets', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pattern_id: state.selectedPattern.id, count }),
+      body: JSON.stringify({ pattern_ids: patternIds, count }),
     });
     renderPracticeResult(set);
     await refreshPracticePatterns();
+    state.practiceLogSets = null;
+    if (state.practiceLogOpen) await loadPracticeLog();
   } catch (error) {
     toast(error.message);
     out.replaceChildren(el('p', 'text-sm text-red-600', error.message));
@@ -2447,6 +2786,10 @@ qs('#newCategoryInput').addEventListener('keydown', (event) => {
 });
 
 qs('#btnGenerate').addEventListener('click', generatePractice);
+qs('#btnClearPracticeSelection').addEventListener('click', () => {
+  state.selectedPatternIds.clear();
+  refreshPracticeSelectionView();
+});
 qs('#btnPracticeLog').addEventListener('click', () =>
   setPracticeLogOpen(!state.practiceLogOpen),
 );
@@ -2460,6 +2803,9 @@ qs('#practiceSort').addEventListener('change', (event) => {
   renderPracticeList();
 });
 qs('#countSelect').addEventListener('change', syncPracticeBar);
+window.addEventListener('afterprint', () => {
+  qs('#printSheet')?.replaceChildren();
+});
 
 qs('#btnImport').addEventListener('click', () => qs('#bundleInput').click());
 qs('#bundleInput').addEventListener('change', (event) => {
