@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Model calls are serialized app-wide again (at most one in flight, `LLM_MAX_CONCURRENT_CALLS` in `app/config.py`), so concurrent requests such as generating a practice set while viewing a solution no longer trip upstream rate limits (HTTP 429).
 - `httpx` is now a runtime dependency (it was only listed for development, so `uv sync --no-dev` could not start the app).
 
 ## [0.1.0] - 2026-12-08

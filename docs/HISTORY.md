@@ -537,3 +537,20 @@ uff format --check . 全過。
 - 各題型題數採總題數自動均分，不支援手動個別指定題數（見 spec §3 out of scope）。
 - 考卷輸出採瀏覽器 HTML `window.print()`，不於伺服器端產出 PDF。
 - 練習紀錄未提供分頁或依多題型篩選，亦無錯題推薦與 OCR 自動批改。
+
+## spec 0022：模型呼叫序列化
+
+- 完成日期：2026-12-10
+- 來源：[spec 0022：模型呼叫序列化](specs/0022-模型呼叫序列化.md)（7 個工作項目全部完成；依 spec 0021 retro 決議開立）
+- 相關決策：[ADR 0015：模型呼叫的併發策略](adr/0015-模型呼叫的併發策略.md)
+
+### 內容摘要
+
+- spec 0021 為了平行出題移除的 `LlmSolver` 全域鎖加回來，改成 `asyncio.Semaphore`：`app/config.py` 新增 `LLM_MAX_CONCURRENT_CALLS = 1`，`LlmSolver._ask()` 在 semaphore 內呼叫 runner，解題、出題、類題講解、題型卡與重試共用同一個上限；`get_solver()` docstring 恢復「鎖必須共用、不能每個請求建新的 solver」。
+- 出題對外行為不變：請求內仍一次一題、依序 `await`。
+- 新增測試：`test_llm_solver_serializes_concurrent_calls`、`test_llm_solver_concurrency_limit_follows_argument`（`tests/test_llm_solver.py`）、`test_get_solver_is_shared_across_requests`、`test_practice_set_generates_items_sequentially`（`tests/test_api.py`）。拿掉 semaphore 或把出題改回 `asyncio.gather` 時，對應測試會失敗（已實測）。
+- 文件：新增 ADR 0015；`INSIGHT.md` 的 429 條目改連 ADR 0015；spec 0021 的「平行生成」描述改成「依序逐題生成」並加修訂紀錄；刪除 `HISTORY.md` spec 0014 段落底下錯放的 429 補記（spec 0021 段落已有）。
+
+### 最終驗證
+
+- `uv run pytest -q`：255 passed；`uv run ruff check .`、`uv run ruff format --check .` 全過。
