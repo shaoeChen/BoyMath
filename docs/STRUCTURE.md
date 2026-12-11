@@ -2,7 +2,7 @@
 
 ## 目前狀態
 
-spec 0001（MVP）、spec 0002（類題看解題過程）、spec 0003（教學層）、spec 0004（大分類與題型兩層）、spec 0005（大分類合併）、spec 0006（刪除題目）、spec 0007（拍題流程修正與「不要這題」）、spec 0008（題庫整理）、spec 0009（回最上面）、spec 0010（各面板的 sticky 標題列）、spec 0011（區網平板使用）、spec 0012（分享包）、spec 0013（朗讀）、spec 0014（考前複習選題與出題紀錄）、spec 0015（題型收斂與題型合併）、spec 0016（拍題命名防發散）、spec 0017（次方記法顯示修正）、spec 0018（練習紀錄與驗收）、spec 0020（模型連線改走 OpenAI 相容 API）、spec 0021（考前複習多選題型與考卷列印，見 [ADR 0014](adr/0014-多題型練習組與類題歸屬.md)）、spec 0022（模型呼叫序列化，見 [ADR 0015](adr/0015-模型呼叫的併發策略.md)）都已完成。spec 0019（開源釋出）進行中：MIT 授權、英文 README 與 GitHub 社群檔案已就位，待收尾與 release 確認（[spec 0019](specs/0019-開源釋出.md)）。模型呼叫不再經過 Pi，改由 `app/agent/llm_client.py` 直接打 `LLM_BASE_URL`（[ADR 0013](adr/0013-模型連線改走OpenAI相容API.md)）；整個 app 共用一個 `LlmSolver`，所有模型呼叫經同一個 semaphore，同一時間最多 `LLM_MAX_CONCURRENT_CALLS`（預設 1）支（[ADR 0015](adr/0015-模型呼叫的併發策略.md)）。題型卡掛在「題型 pattern」，不是掛在「大分類 category」；解題輸出仍含題目思考與每拍為什麼，`math` 分數一律用 `\dfrac`。
+spec 0001（MVP）、spec 0002（類題看解題過程）、spec 0003（教學層）、spec 0004（大分類與題型兩層）、spec 0005（大分類合併）、spec 0006（刪除題目）、spec 0007（拍題流程修正與「不要這題」）、spec 0008（題庫整理）、spec 0009（回最上面）、spec 0010（各面板的 sticky 標題列）、spec 0011（區網平板使用）、spec 0012（分享包）、spec 0013（朗讀）、spec 0014（考前複習選題與出題紀錄）、spec 0015（題型收斂與題型合併）、spec 0016（拍題命名防發散）、spec 0017（次方記法顯示修正）、spec 0018（練習紀錄與驗收）、spec 0020（模型連線改走 OpenAI 相容 API）、spec 0021（考前複習多選題型與考卷列印，見 [ADR 0014](adr/0014-多題型練習組與類題歸屬.md)）、spec 0022（模型呼叫序列化，見 [ADR 0015](adr/0015-模型呼叫的併發策略.md)）、spec 0023（前端引入 eslint）都已完成。spec 0019（開源釋出）進行中：MIT 授權、英文 README 與 GitHub 社群檔案已就位，待收尾與 release 確認（[spec 0019](specs/0019-開源釋出.md)）。模型呼叫不再經過 Pi，改由 `app/agent/llm_client.py` 直接打 `LLM_BASE_URL`（[ADR 0013](adr/0013-模型連線改走OpenAI相容API.md)）；整個 app 共用一個 `LlmSolver`，所有模型呼叫經同一個 semaphore，同一時間最多 `LLM_MAX_CONCURRENT_CALLS`（預設 1）支（[ADR 0015](adr/0015-模型呼叫的併發策略.md)）。題型卡掛在「題型 pattern」，不是掛在「大分類 category」；解題輸出仍含題目思考與每拍為什麼，`math` 分數一律用 `\dfrac`。
 
 朗讀（TTS）走後端代理：TTS 服務（Docker 的 Kokoro）只綁 `127.0.0.1`，瀏覽器一律打 `POST /api/speech`，由 `app/speech.py` 轉過去；`.env` 沒設 `TTS_BASE_URL` 時「聽」與「全部念」不顯示，見 [spec 0013](specs/0013-朗讀.md)。
 
@@ -29,6 +29,9 @@ BoyMath/
 ├── .github/                  # CI、issue 表單、PR 模板
 ├── pyproject.toml            # 依賴、ruff、pytest 設定
 ├── uv.lock                   # 鎖定版本
+├── package.json              # 只放前端 lint 的開發依賴（eslint），不是建置流程
+├── package-lock.json         # eslint 鎖定版本
+├── eslint.config.js          # 前端 eslint 設定（規則 21、22、23、29）
 ├── app/
 │   ├── main.py               # FastAPI 入口、lifespan、靜態檔掛載
 │   ├── config.py             # 路徑與常數（唯一的來源）
@@ -64,6 +67,7 @@ BoyMath/
 ├── prototypes/               # UI 原型（可丟棄）
 └── verify/                   # 瀏覽器端到端驗證腳本（開發輔助）
     ├── flow.js               # 需要 npm install playwright
+    ├── frontend_lint.py      # 跑前端 eslint（需先 npm ci）
     ├── sample.png            # 測試用圖片
     └── spec0014/             # 複習選題、命名卡與合併後驗收（Playwright＋FakeSolver）
 ```

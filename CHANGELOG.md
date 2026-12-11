@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Frontend lint: `eslint` (flat config in `eslint.config.js`, run with `npm run lint`) enforces the frontend coding standards for event handlers, `innerHTML`, KaTeX `throwOnError: false`, and rich-text fields; CI runs it in a new `frontend-lint` job.
 - `LLM_TIMEOUT_SECONDS` environment variable (default 120) so slow local models on CPU can wait longer; invalid values fall back to 120 with a logged warning.
 
 ## [0.2.0] - 2026-12-10

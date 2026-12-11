@@ -1720,12 +1720,12 @@ async function loadCategoryDetail(categoryId) {
 
 /* ---------- 考前複習 ---------- */
 
-const practiceEmptyHtml = qs('#practiceOut').innerHTML;
+const practiceEmptyNodes = [...qs('#practiceOut').childNodes].map((node) => node.cloneNode(true));
 
 function renderPracticeEmpty() {
   const out = qs('#practiceOut');
   out.className = 'practice-empty';
-  out.innerHTML = practiceEmptyHtml;
+  out.replaceChildren(...practiceEmptyNodes.map((node) => node.cloneNode(true)));
 }
 
 function practiceTodayCount(categoryId) {

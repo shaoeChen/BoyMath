@@ -1,0 +1,13 @@
+{
+  "name": "boymath-frontend-lint",
+  "private": true,
+  "description": "Dev-only tooling: eslint for app/static/*.js. The app itself has no build step.",
+  "scripts": {
+    "lint": "eslint --max-warnings=0 app/static"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "eslint": "9.39.5",
+    "globals": "17.15.0"
+  }
+}
