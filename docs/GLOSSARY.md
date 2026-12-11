@@ -104,6 +104,7 @@ agent 依某個題型生成、供考前練習的相似題目。
 - 依產生時間倒序，預設 limit 50；供家長事後找回舊練習組、逐題核對與驗收。
 - 應避免的同義詞：題目歷史、練習歷史、作答紀錄。
 - 對應：`GET /api/practice-sets`、考前複習面板的「練習紀錄」區塊、[ADR 0011](adr/0011-練習驗收.md)。
+- 也是家長報告的資料來源：驗收、重寫次數與需要協助標記都由這裡讀出，見 [spec 0024](specs/0024-家長報告書.md)。
 
 ### 題庫 library
 
@@ -120,6 +121,31 @@ agent 依某個題型生成、供考前練習的相似題目。
 - 應避免的同義詞：備份檔（用途不同）、壓縮檔、export 檔。
 - 對應：`app/bundle.py`、`GET /api/export`、`POST /api/import`、[ADR 0008](adr/0008-分享包格式與匯入合併.md)。
 
+### 家長報告 parent_report
+
+依一週的練習紀錄，由程式整理事實、再由模型寫成的敘述性週報：學了什麼、哪裡需要多一點練習、下一步建議，加上題型覆蓋。不是成績單。
+
+- 情境句：「週日晚上打開家長報告，看這週學了什麼」「家長報告說相遇問題需要多一點練習」。
+- 一週＝週一到週日，以伺服器本機時區計；家長手動按「產生這週報告」，敘述存檔、事實每次即時算，兩者不同時提示可以重新產生。
+- 全文不得出現 `BANNED_REPORT_TERMS` 的禁用詞（分數、排名、比較、指責字眼）；週起點格式錯、不是週一或在未來時回 422 `invalid_week`。
+- 應避免的同義詞：成績單、評量、考核、週報表、report card；「報告」單用時容易與 bug 回報、測試報告混淆，文件中寫全名。
+- 對應：`parent_report` 資料表、`app/report.py`、`app/routers/reports.py`、`GET`／`POST /api/reports/weekly`、`agent_call.kind = parent_report`、`ParentReport`、`generate_parent_report`、`parent_report_prompt`、`BANNED_REPORT_TERMS`、錯誤 reason `invalid_week`、[spec 0024](specs/0024-家長報告書.md)。
+
+### 報告事實 report_facts
+
+程式從練習紀錄算出、交給模型改寫的結構化資料；模型只能使用其中的內容。不含題目文字與答案。
+
+- 應避免的同義詞：統計、分析結果、數據。
+- 對應：`app/report.py` 的 `build_report_facts`、`NEEDS_PRACTICE_REDO_THRESHOLD`、`app/schema.py` 的 `ReportFacts`。
+
+### 題型覆蓋 pattern_coverage
+
+每個大分類底下，曾經驗收過的題型數與題型總數，以及還沒碰過的題型；用整數敘述，不換算成百分比。
+
+- 情境句：「指數的題型覆蓋：5 個題型中驗收過 3 個」。
+- 應避免的同義詞：覆蓋率（暗示百分比）、完成度、進度條、技能樹（另一個視覺化想法）。
+- 對應：`ReportFacts.coverage`。
+
 ## 動作
 
 ### 拍題 capture
@@ -132,7 +158,7 @@ agent 依某個題型生成、供考前練習的相似題目。
 
 ### 考前複習 practice
 
-選一個或多個題型、請 agent 生成類題、小孩自己在紙筆上算的流程（支援螢幕練習與列印雙欄紙本考卷）。系統不記錄小孩的作答過程，但記錄家長的驗收，見 [ADR 0011](adr/0011-練習驗收.md) 與 [ADR 0014](adr/0014-多題型練習組與類題歸屬.md)。
+選一個或多個題型、請 agent 生成類題、小孩自己在紙筆上算的流程（支援螢幕練習與列印雙欄紙本考卷）。系統不記錄小孩的作答過程，但記錄家長的驗收、重寫次數與需要協助標記，見 [ADR 0011](adr/0011-練習驗收.md) 與 [ADR 0014](adr/0014-多題型練習組與類題歸屬.md)。
 
 - 應避免的同義詞：測驗、考試、exam。
 - 對應：`POST /api/practice-sets`、「練習紀錄」區塊。
@@ -142,8 +168,23 @@ agent 依某個題型生成、供考前練習的相似題目。
 家長確認小孩手寫同類題的過程與答案無誤、標記該題通過的動作。
 
 - 只記「通過」單態；取消＝誤點修正，直接清空、不保留歷史事件，見 [ADR 0011](adr/0011-練習驗收.md)。
+- 驗收仍為單態；重寫次數與需要協助是另外兩個家長標記，取消驗收不會清空它們，見 [ADR 0016](adr/0016-練習紀錄加重寫次數與需要協助.md)。
 - 應避免的同義詞：確認、勾卡、蓋章、批改。
 - 對應：`practice_item.accepted_at`、`POST /api/practice-sets/{set_id}/items/{item_no}/accept`。
+
+### 重寫次數 redo_count
+
+家長核對紙本後請小孩再寫一次的次數，由家長在練習紀錄按「再寫一次」累加；可減一修正誤點，最低 0。
+
+- 應避免的同義詞：錯誤次數、錯題數、重試（`retry` 已用於模型驗證失敗的重試，見 `prompts.retry_message`）、嘗試次數。
+- 對應：`practice_item.redo_count`、`POST /api/practice-sets/{set_id}/items/{item_no}/redo`、[ADR 0016](adr/0016-練習紀錄加重寫次數與需要協助.md)。
+
+### 需要協助 assisted
+
+家長標記這題是陪著講、或看了解題過程才寫出來的；再按一次取消。
+
+- 應避免的同義詞：用了提示（提示是類題的 `tip`，一律顯示，系統看不到有沒有用）、求救、作弊。
+- 對應：`practice_item.assisted`、`POST /api/practice-sets/{set_id}/items/{item_no}/assist`、[ADR 0016](adr/0016-練習紀錄加重寫次數與需要協助.md)。
 
 ### 合併大分類 category_merge
 
