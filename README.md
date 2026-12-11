@@ -54,6 +54,7 @@ TTS_VOICE=zf_xiaoxiao
 - `LLM_BASE_URL` (required): the base URL up to `/v1` (or the service's equivalent). BoyMath appends `/chat/completions`.
 - `LLM_MODEL` (required): the model id sent as-is in each request. **Photo capture needs a model that accepts images**; similar problems and pattern cards work with any chat model.
 - `LLM_API_KEY` (optional): sent as `Authorization: Bearer …`. Leave empty for local servers that need no key.
+- `LLM_TIMEOUT_SECONDS` (optional): seconds to wait for one model reply, default `120`. Raise it for slow local models on CPU; invalid values (non-numeric, zero or negative) fall back to `120` with a warning in the log.
 - `TTS_BASE_URL` / `TTS_VOICE` (optional): see [Read aloud](#read-aloud-optional).
 
 There are no defaults; pick a service. Known base URLs:
