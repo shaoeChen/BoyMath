@@ -486,6 +486,24 @@ uff format --check . 全過。
 - 單態驗收分不清「看過但錯」與「還沒看過」；日後若需雙態，`accepted_at` 欄位可直接擴充。
 - 解題步驟不落地；重播舊題的解題過程需再打一次 agent（僅 session 內快取）。
 
+## spec 0019：開源釋出
+
+- 完成日期：2026-12-11
+- 來源：[spec 0019：開源釋出](specs/0019-開源釋出.md)（11 個工作項目全部完成）
+- 相關決策：[ADR 0012：開源授權與語言](adr/0012-開源授權與語言.md)
+
+### 內容摘要
+
+- 2026-12-10 推送到 https://github.com/shaoeChen/BoyMath （公開）；MIT 授權，英文 `README.md` 與 `README.zh-TW.md`，補 `CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`、`CHANGELOG.md`、`.gitattributes`、`.env.example`；`pyproject.toml` 補 metadata；`.github/workflows/ci.yml`（linux 與 windows 跑 ruff 與 pytest）。
+- `OWNER` 換成 `shaoeChen/BoyMath`；歷程清除真實 email 與含課本題目照片的截圖；移除 Dependabot；`CODE_OF_CONDUCT.md` 的 `<MAINTAINER_EMAIL>` 佔位改成刪除該句（commit `4289552`）。
+- `v0.1.0` Release：https://github.com/shaoeChen/BoyMath/releases/tag/v0.1.0 （tag 指向 `e14ad3e`）。
+- 例題（地球陸地海洋題）換成自編題目「農場分成面積相同的東、西兩區，1/3 種果樹、其餘種菜，果樹的 2/3 在東區，西區菜園占農場幾分之幾？」（答案 7/18），涵蓋 `prototypes/D-guided.html`、`prototypes/practice-ui/data.js`、`tests/test_db.py`、`tests/test_schema.py`、`docs/INSIGHT.md`；題型、步驟結構與測試斷言邏輯不變。舊 spec 與 HISTORY 的實機驗證紀錄（真實模型跑「南半球的海洋」）屬歷史紀錄，未改寫。
+
+### 最終驗證
+
+- GitHub Actions CI 綠燈。
+- `uv run pytest -q`：255 passed；`uv run ruff check .`、`uv run ruff format --check .` 全過。
+
 ## spec 0020：模型連線改走 OpenAI 相容 API
 
 - 完成日期：2026-12-09
