@@ -13,7 +13,8 @@ A self-hosted math tutor for middle school students. Take a photo of a problem a
 - **Step-by-step solutions** — every beat has the working and a "why this step" line; the last beat gives the answer.
 - **Your own library** — categories are your topic buckets, patterns are specific techniques; rename, merge, move and delete without losing problems.
 - **Exam prep** — pick a pattern or search across topics, generate similar problems, solve on paper, then reveal the worked solution.
-- **Practice log with parent sign-off** — a parent checks the paper and taps OK; the app records *accepted*, never the child's answers.
+- **Practice log with parent sign-off** — a parent checks the paper and taps OK; the app records *accepted*, never the child's answers. The parent can also tap "redo" or "needed help" on an item.
+- **Weekly parent report** — on demand, the model turns the week's practice log into a short, neutral summary: what was learned, where to practise a bit more, next steps, and pattern coverage. No scores, rankings or comparisons.
 - **Read aloud (optional)** — per-beat "listen" and "read all" through a local OpenAI-compatible TTS service.
 - **Share bundles** — export a category or pattern as a text-only `.json` bundle; importing merges by name and skips duplicate problem text.
 

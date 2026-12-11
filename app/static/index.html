@@ -351,6 +351,15 @@ tailwind.config = {
       </button>
       <div id="practiceLogBody" class="practice-log-body hidden"></div>
     </section>
+
+    <section class="parent-report" aria-label="家長報告">
+      <button type="button" id="btnParentReport" class="practice-log-toggle" aria-expanded="false" aria-controls="parentReportBody">
+        <span class="practice-log-title">家長報告</span>
+        <span class="practice-log-sub">這週學了什麼、哪裡多練、下一步</span>
+        <svg class="practice-log-caret" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <div id="parentReportBody" class="parent-report-body hidden"></div>
+    </section>
   </div>
 
   <div class="practice-bar">
@@ -380,6 +389,6 @@ tailwind.config = {
 
 <section id="printSheet" class="print-sheet" aria-hidden="true"></section>
 
-<script src="/app.js?v=20261210-2"></script>
+<script src="/app.js?v=20261212-1"></script>
 </body>
 </html>

@@ -610,3 +610,23 @@ uff format --check . 全過。
 ### 最終驗證
 
 - `uv run pytest -q`：264 passed；`uv run ruff check .`、`uv run ruff format --check .` 全過。
+
+## spec 0024：家長報告書
+
+- 完成日期：2026-12-12
+- 來源：[spec 0024：家長報告書](specs/0024-家長報告書.md)（10 個工作項目全部完成；源自 `IDEAS.md`）
+- 相關決策：[ADR 0016：練習紀錄加重寫次數與需要協助](adr/0016-練習紀錄加重寫次數與需要協助.md)（部分修改 ADR 0011）
+
+### 內容摘要
+
+- owner 2026-12-12 核准 §7 Q1–Q9 全部照建議：重寫次數＋需要協助（家長標記）、事實即時＋敘述存檔、手動按鈕、週一到週日本機時區、門檻 `NEEDS_PRACTICE_REDO_THRESHOLD = 2`（或任一題需要協助）、禁用詞以測試鎖住、UI 放練習紀錄下方、模型失敗不產生模板報告、寫 ADR 0016。
+- `practice_item` 加 `redo_count`、`assisted`（`_add_column_if_missing` migration，舊資料補 0）；`POST …/redo`（`delta` 只收 ±1，最低 0）、`POST …/assist`；練習紀錄類題卡加「再寫一次 ×N」「−1」「需要協助」（`aria-pressed`、✓、44px）。
+- `app/report.py`：週界、`build_report_facts`（學會、新學會、第一次碰到的大分類、出題未驗收、需要多練習、題型覆蓋、最多 3 條下一步）、`BANNED_REPORT_TERMS`、`report_problems`（句數 3–5、條數不超過事實、「」名稱必須在事實裡、挖掉題型名與大分類名後檢查禁用詞）。
+- `parent_report_prompt`、`ParentReport`、`LlmSolver.generate_parent_report`（共用 semaphore、驗證失敗重試一次）、`FakeSolver` 模板（只給測試與 verify）；`agent_call.kind = parent_report`。
+- `parent_report` 資料表；`app/routers/reports.py` 的 `GET`／`POST /api/reports/weekly`；考前複習面板「家長報告」收合區塊（週切換、產生／重新產生、過時提示、三段清單、題型覆蓋）。
+
+### 最終驗證
+
+- `uv run pytest -q`：321 個全過；`uv run ruff check .`、`uv run ruff format --check .`、`npm run lint` 全過。
+- `verify/spec0024/flow.py`（搭配 `verify/serve_0024.py`）1440／390 px：加一、減一到 0 停住、切換協助、重整後保留、無活動週不顯示產生鈕且不能切到未來、產生報告、驗收後出現過時提示並可重新產生；無 console error、無橫向溢出。
+- 未用真的模型實機產生過報告（測試與 verify 都是 FakeSolver／假 runner）；口吻需 owner 實機看過再調 prompt。

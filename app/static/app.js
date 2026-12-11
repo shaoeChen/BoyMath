@@ -44,6 +44,12 @@ const state = {
   practiceLogOpen: false,
   practiceLogSets: null,
   practiceLogBusy: false,
+  reportOpen: false,
+  reportWeek: null,
+  reportCurrentWeek: null,
+  reportData: null,
+  reportBusy: false,
+  reportError: null,
   namingCategories: [],
   namingPatterns: [],
   namingCategoryId: null,
@@ -2031,6 +2037,7 @@ async function loadPracticeTypes() {
   qs('#countSelect').disabled = false;
   renderPracticeEmpty();
   resetPracticeLog();
+  resetParentReport();
   panel.scrollTo({ top: 0 });
   try {
     await fetchPracticeData();
@@ -2389,6 +2396,213 @@ function renderPracticeLogSet(set) {
   return card;
 }
 
+/* ---------- 家長報告（spec 0024） ---------- */
+
+function shiftIsoDate(iso, days) {
+  const day = new Date(`${iso}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + days);
+  return day.toISOString().slice(0, 10);
+}
+
+function formatWeekDay(iso) {
+  const [, month, day] = iso.split('-').map(Number);
+  return `${month}/${day}`;
+}
+
+function setParentReportOpen(open) {
+  state.reportOpen = open;
+  const button = qs('#btnParentReport');
+  button.setAttribute('aria-expanded', String(open));
+  button.classList.toggle('is-open', open);
+  qs('#parentReportBody').classList.toggle('hidden', !open);
+  // 事實每次即時算、不花模型呼叫，展開就重抓，驗收或標記後才看得到過時提示。
+  if (open) loadParentReport(state.reportWeek);
+}
+
+function resetParentReport() {
+  state.reportOpen = false;
+  state.reportWeek = null;
+  state.reportData = null;
+  state.reportError = null;
+  const button = qs('#btnParentReport');
+  button.setAttribute('aria-expanded', 'false');
+  button.classList.remove('is-open');
+  const body = qs('#parentReportBody');
+  body.classList.add('hidden');
+  body.replaceChildren();
+}
+
+async function loadParentReport(week) {
+  const body = qs('#parentReportBody');
+  if (!state.reportData) body.replaceChildren(el('p', 'practice-log-empty', '載入中…'));
+  const query = week ? `?week_start=${encodeURIComponent(week)}` : '';
+  try {
+    const data = await api(`/api/reports/weekly${query}`);
+    if (!state.reportCurrentWeek) state.reportCurrentWeek = data.week_start;
+    state.reportWeek = data.week_start;
+    state.reportData = data;
+    state.reportError = null;
+  } catch (error) {
+    toast(error.message);
+    if (!state.reportData) {
+      body.replaceChildren(el('p', 'practice-log-empty', error.message));
+      return;
+    }
+  }
+  renderParentReport();
+}
+
+async function generateParentReport() {
+  if (state.reportBusy || !state.reportData) return;
+  state.reportBusy = true;
+  state.reportError = null;
+  renderParentReport();
+  try {
+    state.reportData = await api('/api/reports/weekly', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ week_start: state.reportData.week_start }),
+    });
+  } catch (error) {
+    state.reportError = error.message;
+  } finally {
+    state.reportBusy = false;
+  }
+  renderParentReport();
+}
+
+function renderParentReportNav(data) {
+  const nav = el('div', 'parent-report-nav');
+  const prev = practiceButton('上一週');
+  const next = practiceButton('下一週');
+  next.disabled = !state.reportCurrentWeek || data.week_start >= state.reportCurrentWeek;
+  prev.disabled = state.reportBusy;
+  if (state.reportBusy) next.disabled = true;
+  prev.addEventListener('click', () => loadParentReport(shiftIsoDate(data.week_start, -7)));
+  next.addEventListener('click', () => loadParentReport(shiftIsoDate(data.week_start, 7)));
+  const label = el(
+    'span',
+    'parent-report-week',
+    `${formatWeekDay(data.week_start)}（一）– ${formatWeekDay(data.week_end)}（日）`,
+  );
+  nav.append(prev, label, next);
+  return nav;
+}
+
+function renderParentReportStatus(data) {
+  const bar = el('div', 'parent-report-status');
+  const status = el('p', 'parent-report-status-text');
+  status.setAttribute('aria-live', 'polite');
+  if (state.reportBusy) {
+    status.textContent = '正在整理…';
+  } else if (data.stale) {
+    status.textContent = '有新的練習紀錄，可以重新產生';
+    status.classList.add('is-stale');
+  } else if (data.created_at) {
+    status.textContent = `產生於 ${formatAcceptTime(data.created_at, '')}`;
+  }
+  bar.appendChild(status);
+  if (data.has_activity) {
+    const action = practiceButton(data.report && data.created_at ? '重新產生' : '產生這週報告');
+    action.classList.add('parent-report-generate');
+    if (!(data.report && data.created_at)) action.classList.add('is-primary');
+    action.disabled = state.reportBusy;
+    action.addEventListener('click', generateParentReport);
+    bar.appendChild(action);
+  }
+  return bar;
+}
+
+function renderReportList(title, lines) {
+  if (!lines || !lines.length) return null;
+  const section = el('div', 'parent-report-section');
+  const list = el('ul', 'parent-report-list');
+  lines.forEach((line) => list.appendChild(el('li', '', line)));
+  section.append(el('h4', 'parent-report-heading', title), list);
+  return section;
+}
+
+function coverageLine(entry) {
+  const head = `${entry.category_name}：${entry.pattern_count} 個題型中驗收過 ${entry.accepted_pattern_count} 個`;
+  if (!entry.untouched_patterns.length) return head;
+  return `${head}，還沒碰：${entry.untouched_patterns.join('、')}`;
+}
+
+function renderParentReport() {
+  const body = qs('#parentReportBody');
+  const data = state.reportData;
+  if (!data) return;
+  const nodes = [renderParentReportNav(data), renderParentReportStatus(data)];
+  if (state.reportError) {
+    nodes.push(el('p', 'parent-report-error', state.reportError));
+  }
+  const report = data.report;
+  if (report) {
+    nodes.push(el('p', 'parent-report-summary', report.summary));
+    [
+      ['這週學了什麼', report.learned],
+      ['需要多一點練習', report.practice_more],
+      ['下一步', report.next_steps],
+    ].forEach(([title, lines]) => {
+      const section = renderReportList(title, lines);
+      if (section) nodes.push(section);
+    });
+  } else if (!state.reportBusy && !state.reportError) {
+    nodes.push(
+      el('p', 'practice-log-empty', '這週還沒有家長報告。按「產生這週報告」整理一次。'),
+    );
+  }
+  const coverage = renderReportList('題型覆蓋', data.facts.coverage.map(coverageLine));
+  if (coverage) nodes.push(coverage);
+  body.replaceChildren(...nodes);
+}
+
+// 重寫次數與需要協助：家長核對紙本時順手標記，只給家長報告用（ADR 0016）。
+function renderParentMarks(set, item) {
+  const base = `/api/practice-sets/${set.id}/items/${item.item_no}`;
+  const redoButton = practiceButton('');
+  redoButton.classList.add('practice-redo');
+  const undoButton = practiceButton('−1');
+  undoButton.classList.add('practice-redo-undo');
+  undoButton.setAttribute('aria-label', '重寫次數減一');
+  const assistButton = practiceButton('');
+  assistButton.classList.add('practice-assist');
+
+  const sync = () => {
+    const count = item.redo_count || 0;
+    redoButton.textContent = count > 0 ? `再寫一次 ×${count}` : '再寫一次';
+    redoButton.setAttribute('aria-label', `再寫一次，目前 ${count} 次`);
+    undoButton.classList.toggle('hidden', count === 0);
+    const assisted = Boolean(item.assisted);
+    assistButton.setAttribute('aria-pressed', String(assisted));
+    assistButton.classList.toggle('is-done', assisted);
+    assistButton.textContent = assisted ? '✓ 需要協助' : '需要協助';
+  };
+  sync();
+
+  const send = async (button, path, init) => {
+    button.disabled = true;
+    try {
+      const result = await api(`${base}/${path}`, { method: 'POST', ...init });
+      if ('redo_count' in result) item.redo_count = result.redo_count;
+      if ('assisted' in result) item.assisted = result.assisted;
+      sync();
+    } catch (error) {
+      toast(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  };
+  const redo = (delta) => ({
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ delta }),
+  });
+  redoButton.addEventListener('click', () => send(redoButton, 'redo', redo(1)));
+  undoButton.addEventListener('click', () => send(undoButton, 'redo', redo(-1)));
+  assistButton.addEventListener('click', () => send(assistButton, 'assist', {}));
+  return [redoButton, undoButton, assistButton];
+}
+
 function renderPracticeLogItem(set, item, onAcceptChange) {
   const card = el('article', 'practice-log-item');
   card.appendChild(
@@ -2408,10 +2622,11 @@ function renderPracticeLogItem(set, item, onAcceptChange) {
 
   const acceptButton = practiceButton('');
   acceptButton.classList.add('practice-accept');
+  const parentMarks = renderParentMarks(set, item);
   const answerButton = practiceButton('看答案');
   const stepsButton = practiceButton('看解題過程');
   const actions = el('div', 'flex flex-wrap gap-2 mt-3');
-  actions.append(acceptButton, answerButton, stepsButton);
+  actions.append(acceptButton, ...parentMarks, answerButton, stepsButton);
   card.append(actions, answer);
   if (revealBox) card.appendChild(revealBox.node);
   card.appendChild(steps);
@@ -2792,6 +3007,9 @@ qs('#btnClearPracticeSelection').addEventListener('click', () => {
 });
 qs('#btnPracticeLog').addEventListener('click', () =>
   setPracticeLogOpen(!state.practiceLogOpen),
+);
+qs('#btnParentReport').addEventListener('click', () =>
+  setParentReportOpen(!state.reportOpen),
 );
 qs('#practiceSearch').addEventListener('input', (event) => {
   state.practiceQuery = event.target.value.trim();

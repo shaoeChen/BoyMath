@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Frontend lint: `eslint` (flat config in `eslint.config.js`, run with `npm run lint`) enforces the frontend coding standards for event handlers, `innerHTML`, KaTeX `throwOnError: false`, and rich-text fields; CI runs it in a new `frontend-lint` job.
+- Parent marks on practice log items: "redo" (count, with a −1 undo) and "needed help" (toggle), stored as `practice_item.redo_count` and `practice_item.assisted`; unaccepting an item keeps them.
+- Weekly parent report under the practice log: report facts are computed in code (patterns learned, newly learned, needing more practice, next steps, pattern coverage), and the model writes a 3–5 sentence summary plus three short lists. Generated on demand per Monday–Sunday week (server local time), saved, and marked stale when new practice records change the facts. Weeks with no activity skip the model. Banned terms (scores, percentages, rankings, comparisons, blame) are rejected. New endpoints: `GET`/`POST /api/reports/weekly`, `POST /api/practice-sets/{id}/items/{no}/redo` and `/assist`.
 - `LLM_TIMEOUT_SECONDS` environment variable (default 120) so slow local models on CPU can wait longer; invalid values fall back to 120 with a logged warning.
 
 ## [0.2.0] - 2026-12-10
