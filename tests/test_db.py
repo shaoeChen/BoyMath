@@ -7,7 +7,7 @@ import pytest
 from app import db
 
 
-def _problem(conn, *, image_path="data/images/a.png", problem_text="南半球的海洋"):
+def _problem(conn, *, image_path="data/images/a.png", problem_text="西區的菜園"):
     """建立一道有單一解題步驟的題目。"""
     category_id = db.upsert_category(conn, "分數四則運算")
     pattern_id = db.upsert_pattern(conn, category_id, "部分的部分（兩層分率）")
@@ -15,10 +15,10 @@ def _problem(conn, *, image_path="data/images/a.png", problem_text="南半球的
         conn,
         image_path=image_path,
         problem_text=problem_text,
-        answer="7/16",
+        answer="7/18",
         category_id=category_id,
         pattern_id=pattern_id,
-        steps=[(1, "先把地球設成 1", "1", "要有共同的 1")],
+        steps=[(1, "先把農場設成 1", "1", "要有共同的 1")],
     )
 
 
@@ -74,7 +74,7 @@ def test_init_db_moves_old_problems_to_a_default_pattern(tmp_path):
         INSERT INTO problem_type (name, created_at, updated_at)
           VALUES ('分數四則運算', '2026-11-25T00:00:00+00:00', '2026-11-25T00:00:00+00:00');
         INSERT INTO problem (image_path, problem_text, answer, type_id, created_at)
-          VALUES ('data/images/a.png', '南半球的海洋', '7/16', 1, '2026-11-25T00:00:00+00:00');
+          VALUES ('data/images/a.png', '西區的菜園', '7/18', 1, '2026-11-25T00:00:00+00:00');
         """
     )
     old.commit()
@@ -127,11 +127,11 @@ def test_list_categories_counts_patterns_and_problems(conn):
     db.create_problem(
         conn,
         image_path="data/images/a.png",
-        problem_text="南半球的海洋",
-        answer="7/16",
+        problem_text="西區的菜園",
+        answer="7/18",
         category_id=fractions,
         pattern_id=pattern,
-        steps=[(1, "先把地球設成 1", None, "要有共同的 1")],
+        steps=[(1, "先把農場設成 1", None, "要有共同的 1")],
     )
 
     rows = {row["name"]: row for row in db.list_categories(conn)}
@@ -149,11 +149,11 @@ def test_list_patterns_only_returns_patterns_with_problems(conn):
     db.create_problem(
         conn,
         image_path="data/images/a.png",
-        problem_text="南半球的海洋",
-        answer="7/16",
+        problem_text="西區的菜園",
+        answer="7/18",
         category_id=fractions,
         pattern_id=used,
-        steps=[(1, "先把地球設成 1", None, "要有共同的 1")],
+        steps=[(1, "先把農場設成 1", None, "要有共同的 1")],
     )
 
     rows = db.list_patterns(conn)
@@ -170,14 +170,14 @@ def test_create_problem_stores_steps_thinking_and_why(conn):
     problem_id = db.create_problem(
         conn,
         image_path="data/images/a.png",
-        problem_text="南半球的海洋",
-        answer="7/16",
+        problem_text="西區的菜園",
+        answer="7/18",
         category_id=category_id,
         pattern_id=pattern_id,
         thinking_json=thinking,
         steps=[
-            (1, "先把地球設成 1", "1", "要有共同的 1"),
-            (2, "再算南半球的陸地", None, "先問占誰的"),
+            (1, "先把農場設成 1", "1", "要有共同的 1"),
+            (2, "再算西區的果樹", None, "先問占誰的"),
         ],
     )
 
@@ -200,11 +200,11 @@ def test_set_problem_pattern_moves_category_and_pattern(conn):
     problem_id = db.create_problem(
         conn,
         image_path="data/images/a.png",
-        problem_text="南半球的海洋",
-        answer="7/16",
+        problem_text="西區的菜園",
+        answer="7/18",
         category_id=fractions,
         pattern_id=fractions_pattern,
-        steps=[(1, "先把地球設成 1", None, "要有共同的 1")],
+        steps=[(1, "先把農場設成 1", None, "要有共同的 1")],
     )
 
     db.set_problem_pattern(conn, problem_id, factors_pattern, factors)
@@ -246,11 +246,11 @@ def test_merge_categories_moves_patterns_and_problems(conn):
     problem_id = db.create_problem(
         conn,
         image_path="data/images/a.png",
-        problem_text="南半球的海洋",
-        answer="7/16",
+        problem_text="西區的菜園",
+        answer="7/18",
         category_id=source,
         pattern_id=source_pattern,
-        steps=[(1, "先把地球設成 1", None, "要有共同的 1")],
+        steps=[(1, "先把農場設成 1", None, "要有共同的 1")],
     )
 
     db.merge_categories(conn, source, target)
@@ -274,11 +274,11 @@ def test_merge_categories_merges_same_name_patterns(conn):
     db.create_problem(
         conn,
         image_path="data/images/a.png",
-        problem_text="南半球的海洋",
-        answer="7/16",
+        problem_text="西區的菜園",
+        answer="7/18",
         category_id=source,
         pattern_id=source_pattern,
-        steps=[(1, "先把地球設成 1", None, "要有共同的 1")],
+        steps=[(1, "先把農場設成 1", None, "要有共同的 1")],
     )
 
     db.merge_categories(conn, source, target)

@@ -18,16 +18,16 @@ from app.schema import (
 
 def _questions():
     return [
-        {"ask": "全體是誰？", "answer": "地球。"},
-        {"ask": "海洋是多少？", "answer": "3/4。"},
-        {"ask": "南半球的陸地是多少？", "answer": "1/16。"},
+        {"ask": "全體是誰？", "answer": "農場。"},
+        {"ask": "菜園是多少？", "answer": "2/3。"},
+        {"ask": "西區的果樹是多少？", "answer": "1/9。"},
     ]
 
 
 def _steps():
     return [
         {"no": 1, "say": "先定全體", "why": "沒有共同的 1 不能加減", "math": None},
-        {"no": 2, "say": "再算南半球的陸地", "why": "先問占誰的", "math": "1/4 \\times 1/4 = 1/16"},
+        {"no": 2, "say": "再算西區的果樹", "why": "先問占誰的", "math": "1/3 \\times 1/3 = 1/9"},
     ]
 
 
@@ -69,22 +69,22 @@ def test_step_math_uses_dfrac():
 
 
 def test_solution_final_answer_uses_dfrac():
-    solution = Solution.model_validate(_solution(final_answer="\\frac{7}{16}"))
+    solution = Solution.model_validate(_solution(final_answer="\\frac{7}{18}"))
 
-    assert solution.final_answer == "\\dfrac{7}{16}"
+    assert solution.final_answer == "\\dfrac{7}{18}"
 
 
 def test_problem_detail_answer_uses_dfrac():
     problem = ProblemDetail.model_validate(
         {
             "id": 1,
-            "problem_text": "南半球的海洋",
-            "answer": "\\frac{7}{16}",
+            "problem_text": "西區的菜園",
+            "answer": "\\frac{7}{18}",
             "steps": [{"no": 1, "say": "先算", "why": "要有基準", "math": None}],
         }
     )
 
-    assert problem.answer == "\\dfrac{7}{16}"
+    assert problem.answer == "\\dfrac{7}{18}"
 
 
 def test_accepts_steps_numbered_from_one():
