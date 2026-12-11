@@ -19,6 +19,9 @@ from app.schema import (
     PatternGuide,
     PracticeItem,
     PracticeItemAcceptResponse,
+    PracticeItemAssistResponse,
+    PracticeItemRedoRequest,
+    PracticeItemRedoResponse,
     PracticeLogItem,
     PracticeLogSet,
     PracticeRequest,
@@ -54,6 +57,8 @@ def list_practice_sets(
                 tip=item["tip"],
                 answer=item["answer"],
                 accepted_at=item["accepted_at"],
+                redo_count=item["redo_count"],
+                assisted=bool(item["assisted"]),
                 pattern_id=item["pattern_id"],
                 pattern_name=item["pattern_name"],
                 category_name=item["category_name"],
@@ -254,3 +259,34 @@ def accept_practice_item(
     if row is None:
         raise HTTPException(status_code=404, detail={"reason": "item_not_found"})
     return PracticeItemAcceptResponse(item_no=row["item_no"], accepted_at=row["accepted_at"])
+
+
+@router.post("/{set_id}/items/{item_no}/redo", response_model=PracticeItemRedoResponse)
+def redo_practice_item(
+    set_id: int,
+    item_no: int,
+    payload: PracticeItemRedoRequest,
+    conn: DbConn,
+) -> PracticeItemRedoResponse:
+    """重寫次數：家長請小孩再寫一次就加一，誤點就減一，最低 0（ADR 0016）。"""
+    if db.get_practice_set(conn, set_id) is None:
+        raise HTTPException(status_code=404, detail={"reason": "set_not_found"})
+    row = db.change_practice_item_redo(conn, set_id, item_no, payload.delta)
+    if row is None:
+        raise HTTPException(status_code=404, detail={"reason": "item_not_found"})
+    return PracticeItemRedoResponse(item_no=row["item_no"], redo_count=row["redo_count"])
+
+
+@router.post("/{set_id}/items/{item_no}/assist", response_model=PracticeItemAssistResponse)
+def assist_practice_item(
+    set_id: int,
+    item_no: int,
+    conn: DbConn,
+) -> PracticeItemAssistResponse:
+    """需要協助：家長陪著講或看了解題過程才寫出來；再按一次取消（ADR 0016）。"""
+    if db.get_practice_set(conn, set_id) is None:
+        raise HTTPException(status_code=404, detail={"reason": "set_not_found"})
+    row = db.toggle_practice_item_assist(conn, set_id, item_no)
+    if row is None:
+        raise HTTPException(status_code=404, detail={"reason": "item_not_found"})
+    return PracticeItemAssistResponse(item_no=row["item_no"], assisted=bool(row["assisted"]))

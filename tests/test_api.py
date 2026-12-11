@@ -5,6 +5,7 @@
 
 import asyncio
 from collections.abc import Iterator, Sequence
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -1340,3 +1341,193 @@ def test_practice_set_generates_items_sequentially(client: TestClient):
     assert len(response.json()["items"]) == 6
     assert solver.calls == 6
     assert solver.peak == 1
+
+
+def test_redo_increments_and_decrements(client: TestClient):
+    practice = _create_practice_set(client, count=1)
+    path = f"/api/practice-sets/{practice['id']}/items/1/redo"
+
+    assert client.post(path, json={"delta": 1}).json() == {"item_no": 1, "redo_count": 1}
+    assert client.post(path, json={"delta": 1}).json()["redo_count"] == 2
+    assert client.post(path, json={"delta": -1}).json()["redo_count"] == 1
+    client.post(path, json={"delta": -1})
+    assert client.post(path, json={"delta": -1}).json()["redo_count"] == 0
+
+
+def test_redo_rejects_delta_other_than_plus_minus_one(client: TestClient):
+    practice = _create_practice_set(client, count=1)
+    path = f"/api/practice-sets/{practice['id']}/items/1/redo"
+
+    for delta in (0, 2, -2, "1"):
+        assert client.post(path, json={"delta": delta}).status_code == 422
+
+
+def test_assist_toggles(client: TestClient):
+    practice = _create_practice_set(client, count=1)
+    path = f"/api/practice-sets/{practice['id']}/items/1/assist"
+
+    assert client.post(path).json() == {"item_no": 1, "assisted": True}
+    assert client.post(path).json() == {"item_no": 1, "assisted": False}
+
+
+def test_redo_and_assist_return_404_for_missing_set_or_item(client: TestClient):
+    practice = _create_practice_set(client, count=1)
+    cases = [
+        ("/api/practice-sets/999/items/1", "set_not_found"),
+        (f"/api/practice-sets/{practice['id']}/items/9", "item_not_found"),
+    ]
+    for base, reason in cases:
+        for response in (
+            client.post(f"{base}/redo", json={"delta": 1}),
+            client.post(f"{base}/assist"),
+        ):
+            assert response.status_code == 404
+            assert response.json()["detail"]["reason"] == reason
+
+
+def test_practice_log_items_include_redo_count_and_assisted(client: TestClient):
+    practice = _create_practice_set(client, count=2)
+    client.post(f"/api/practice-sets/{practice['id']}/items/1/redo", json={"delta": 1})
+    client.post(f"/api/practice-sets/{practice['id']}/items/2/assist")
+
+    items = client.get("/api/practice-sets").json()[0]["items"]
+
+    assert [(item["redo_count"], item["assisted"]) for item in items] == [(1, False), (0, True)]
+
+
+class CountingReportSolver(FakeSolver):
+    """記下家長報告被呼叫幾次。"""
+
+    def __init__(self) -> None:
+        self.report_calls = 0
+
+    async def generate_parent_report(self, facts):
+        self.report_calls += 1
+        return await super().generate_parent_report(facts)
+
+
+def _use_solver(solver: FakeSolver) -> None:
+    app.dependency_overrides[get_solver] = lambda: solver
+
+
+def test_weekly_report_get_without_activity_returns_fixed_text_and_skips_model(
+    client: TestClient,
+):
+    solver = CountingReportSolver()
+    _use_solver(solver)
+
+    got = client.get("/api/reports/weekly")
+    posted = client.post("/api/reports/weekly", json={})
+
+    for response in (got, posted):
+        assert response.status_code == 200
+        body = response.json()
+        assert body["has_activity"] is False
+        assert body["report"]["summary"] == "這週沒有練習紀錄"
+        assert body["created_at"] is None
+    assert solver.report_calls == 0
+
+
+def test_weekly_report_get_before_generating_has_facts_but_no_report(client: TestClient):
+    _create_practice_set(client, count=1)
+
+    body = client.get("/api/reports/weekly").json()
+
+    assert body["has_activity"] is True
+    assert body["report"] is None
+    assert body["facts"]["touched_not_accepted"][0]["pattern_name"] == "最大公因數"
+    assert body["facts"]["coverage"][0]["pattern_count"] == 1
+
+
+def test_weekly_report_post_stores_and_get_returns_saved_report(client: TestClient):
+    solver = CountingReportSolver()
+    _use_solver(solver)
+    practice = _create_practice_set(client, count=1)
+    client.post(f"/api/practice-sets/{practice['id']}/items/1/accept")
+
+    created = client.post("/api/reports/weekly", json={})
+    saved = client.get("/api/reports/weekly", params={"week_start": created.json()["week_start"]})
+
+    assert created.status_code == 200
+    assert created.json()["report"]["learned"] == ["又練了最大公因數"]
+    assert created.json()["created_at"] is not None
+    assert saved.json()["report"] == created.json()["report"]
+    assert saved.json()["stale"] is False
+    assert solver.report_calls == 1
+
+    conn = db.connect(config.DB_PATH)
+    try:
+        row = conn.execute("SELECT * FROM agent_call ORDER BY id DESC").fetchone()
+    finally:
+        conn.close()
+    assert row["kind"] == "parent_report"
+    assert row["ok"] == 1
+
+
+def test_weekly_report_regenerate_overwrites(client: TestClient):
+    solver = CountingReportSolver()
+    _use_solver(solver)
+    _create_practice_set(client, count=1)
+
+    first = client.post("/api/reports/weekly", json={}).json()
+    second = client.post("/api/reports/weekly", json={"week_start": first["week_start"]}).json()
+
+    assert solver.report_calls == 2
+    assert second["created_at"] >= first["created_at"]
+    conn = db.connect(config.DB_PATH)
+    try:
+        count = conn.execute("SELECT COUNT(*) FROM parent_report").fetchone()[0]
+    finally:
+        conn.close()
+    assert count == 1
+
+
+def test_weekly_report_marks_stale_after_new_accept(client: TestClient):
+    practice = _create_practice_set(client, count=2)
+    client.post("/api/reports/weekly", json={})
+
+    client.post(f"/api/practice-sets/{practice['id']}/items/1/accept")
+    body = client.get("/api/reports/weekly").json()
+
+    assert body["report"] is not None
+    assert body["stale"] is True
+
+
+def test_weekly_report_rejects_future_or_misaligned_week(client: TestClient):
+    current = date.fromisoformat(client.get("/api/reports/weekly").json()["week_start"])
+    bad_weeks = [
+        (current + timedelta(days=7)).isoformat(),
+        (current + timedelta(days=1)).isoformat(),
+        "not-a-date",
+    ]
+    for week in bad_weeks:
+        got = client.get("/api/reports/weekly", params={"week_start": week})
+        posted = client.post("/api/reports/weekly", json={"week_start": week})
+        for response in (got, posted):
+            assert response.status_code == 422
+            assert response.json()["detail"]["reason"] == "invalid_week"
+
+
+def test_weekly_report_maps_solver_errors(client: TestClient):
+    _create_practice_set(client, count=1)
+
+    class NotConfigured(FakeSolver):
+        async def generate_parent_report(self, facts):
+            raise LlmNotConfiguredError("沒有設定模型連線")
+
+    class Broken(FakeSolver):
+        async def generate_parent_report(self, facts):
+            raise SolverError("模型兩次寫的家長報告都不合格")
+
+    _use_solver(NotConfigured())
+    not_configured = client.post("/api/reports/weekly", json={})
+    _use_solver(Broken())
+    broken = client.post("/api/reports/weekly", json={})
+
+    assert not_configured.status_code == 503
+    assert not_configured.json()["detail"]["reason"] == "llm_not_configured"
+    assert broken.status_code == 502
+    assert broken.json()["detail"]["reason"] == "agent_failed"
+    body = client.get("/api/reports/weekly").json()
+    assert body["report"] is None
+    assert body["facts"]["coverage"]

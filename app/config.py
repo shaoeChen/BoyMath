@@ -68,6 +68,16 @@ DEFAULT_PRACTICE_COUNT = 5
 MAX_PRACTICE_COUNT = 20
 PRACTICE_GENERATION_ATTEMPTS = 2
 
+# 家長報告（spec 0024）。重寫一次很正常，合計到門檻才算「需要多一點練習」。
+NEEDS_PRACTICE_REDO_THRESHOLD = 2
+# 下一步「補一組」只挑這麼多天沒碰的題型，剛練過的不必催。
+NEXT_STEP_IDLE_DAYS = 2
+MAX_NEXT_STEP_CANDIDATES = 3
+MAX_UNTOUCHED_PATTERNS_SHOWN = 3
+REPORT_SUMMARY_MIN_SENTENCES = 3
+REPORT_SUMMARY_MAX_SENTENCES = 5
+MAX_REPORT_LIST_ITEMS = 5
+
 # 朗讀（TTS）：Docker 的語音服務只綁 127.0.0.1，瀏覽器連不到，一律由後端代理。
 # TTS_BASE_URL 沒設時，前端隱藏所有朗讀按鈕，主流程不受影響。
 TTS_BASE_URL = os.environ.get("TTS_BASE_URL", "").strip().rstrip("/")

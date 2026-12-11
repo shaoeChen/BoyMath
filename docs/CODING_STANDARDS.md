@@ -31,6 +31,7 @@
 | 16 | 金鑰只能從環境變數讀，不得出現在程式碼、測試、文件中，也不得出現在 log 與錯誤訊息。 | 人工 review；錯誤訊息由測試（`test_never_puts_api_key_in_error_message`） |
 | 17 | 測試不得呼叫真的模型；用假的 runner 或 `httpx.MockTransport` 餵給驗證層。 | 人工 review |
 | 28 | agent 產生的 `math` 分數一律用 `\dfrac`；帶分數寫成 `3\dfrac{15}{28}`。題目文字與 `say` 的帶分數用「3 又 15/28」。prompt 要寫明，Pydantic 的 `normalize_math` 再保險。 | 測試（`test_prompts_require_dfrac_for_fractions`、`test_step_math_uses_dfrac`） |
+| 30 | 家長報告只能使用程式算好的報告事實；全文不得出現 `app/report.py` 的 `BANNED_REPORT_TERMS`（分數、百分比、排名、比較、指責字眼；題型名與大分類名先挖掉再檢查），驗證不過帶錯誤重試一次（見 [spec 0024](specs/0024-家長報告書.md)）。 | 測試（`test_banned_terms_are_locked`、`test_parent_report_rejects_banned_terms`、`test_parent_report_prompt_contains_tone_rules`） |
 
 ## API
 

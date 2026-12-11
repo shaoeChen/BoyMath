@@ -2,7 +2,7 @@
 
 ## 目前狀態
 
-spec 0001（MVP）、spec 0002（類題看解題過程）、spec 0003（教學層）、spec 0004（大分類與題型兩層）、spec 0005（大分類合併）、spec 0006（刪除題目）、spec 0007（拍題流程修正與「不要這題」）、spec 0008（題庫整理）、spec 0009（回最上面）、spec 0010（各面板的 sticky 標題列）、spec 0011（區網平板使用）、spec 0012（分享包）、spec 0013（朗讀）、spec 0014（考前複習選題與出題紀錄）、spec 0015（題型收斂與題型合併）、spec 0016（拍題命名防發散）、spec 0017（次方記法顯示修正）、spec 0018（練習紀錄與驗收）、spec 0020（模型連線改走 OpenAI 相容 API）、spec 0021（考前複習多選題型與考卷列印，見 [ADR 0014](adr/0014-多題型練習組與類題歸屬.md)）、spec 0022（模型呼叫序列化，見 [ADR 0015](adr/0015-模型呼叫的併發策略.md)）、spec 0023（前端引入 eslint）都已完成。spec 0019（開源釋出）進行中：MIT 授權、英文 README 與 GitHub 社群檔案已就位，待收尾與 release 確認（[spec 0019](specs/0019-開源釋出.md)）。模型呼叫不再經過 Pi，改由 `app/agent/llm_client.py` 直接打 `LLM_BASE_URL`（[ADR 0013](adr/0013-模型連線改走OpenAI相容API.md)）；整個 app 共用一個 `LlmSolver`，所有模型呼叫經同一個 semaphore，同一時間最多 `LLM_MAX_CONCURRENT_CALLS`（預設 1）支（[ADR 0015](adr/0015-模型呼叫的併發策略.md)）。題型卡掛在「題型 pattern」，不是掛在「大分類 category」；解題輸出仍含題目思考與每拍為什麼，`math` 分數一律用 `\dfrac`。
+spec 0001（MVP）、spec 0002（類題看解題過程）、spec 0003（教學層）、spec 0004（大分類與題型兩層）、spec 0005（大分類合併）、spec 0006（刪除題目）、spec 0007（拍題流程修正與「不要這題」）、spec 0008（題庫整理）、spec 0009（回最上面）、spec 0010（各面板的 sticky 標題列）、spec 0011（區網平板使用）、spec 0012（分享包）、spec 0013（朗讀）、spec 0014（考前複習選題與出題紀錄）、spec 0015（題型收斂與題型合併）、spec 0016（拍題命名防發散）、spec 0017（次方記法顯示修正）、spec 0018（練習紀錄與驗收）、spec 0020（模型連線改走 OpenAI 相容 API）、spec 0021（考前複習多選題型與考卷列印，見 [ADR 0014](adr/0014-多題型練習組與類題歸屬.md)）、spec 0022（模型呼叫序列化，見 [ADR 0015](adr/0015-模型呼叫的併發策略.md)）、spec 0023（前端引入 eslint）、spec 0024（家長報告書，見 [ADR 0016](adr/0016-練習紀錄加重寫次數與需要協助.md)）都已完成。spec 0019（開源釋出）進行中：MIT 授權、英文 README 與 GitHub 社群檔案已就位，待收尾與 release 確認（[spec 0019](specs/0019-開源釋出.md)）。模型呼叫不再經過 Pi，改由 `app/agent/llm_client.py` 直接打 `LLM_BASE_URL`（[ADR 0013](adr/0013-模型連線改走OpenAI相容API.md)）；整個 app 共用一個 `LlmSolver`，所有模型呼叫經同一個 semaphore，同一時間最多 `LLM_MAX_CONCURRENT_CALLS`（預設 1）支（[ADR 0015](adr/0015-模型呼叫的併發策略.md)）。題型卡掛在「題型 pattern」，不是掛在「大分類 category」；解題輸出仍含題目思考與每拍為什麼，`math` 分數一律用 `\dfrac`。
 
 朗讀（TTS）走後端代理：TTS 服務（Docker 的 Kokoro）只綁 `127.0.0.1`，瀏覽器一律打 `POST /api/speech`，由 `app/speech.py` 轉過去；`.env` 沒設 `TTS_BASE_URL` 時「聽」與「全部念」不顯示，見 [spec 0013](specs/0013-朗讀.md)。
 
@@ -42,6 +42,7 @@ BoyMath/
 │   ├── images.py             # 圖片落地
 │   ├── bundle.py             # 分享包：序列化、解析與匯入資料轉換
 │   ├── speech.py             # 朗讀（TTS）客戶端：代理呼叫、健康檢查與記憶體快取
+│   ├── report.py             # 家長報告：週界、報告事實、禁用詞與週報檢查
 │   ├── agent/
 │   │   ├── errors.py         # solver 的例外型別
 │   │   ├── service.py        # Solver 介面、FakeSolver、LlmSolver（全域序列化模型呼叫）
@@ -52,8 +53,9 @@ BoyMath/
 │   │   ├── problems.py       # POST /api/problems、PATCH /api/problems/{id}/pattern、DELETE /api/problems/{id}
 │   │   ├── categories.py     # 大分類列表、詳細頁（含題型）、建立、改名與合併
 │   │   ├── patterns.py       # 題型列表（含出題統計）、改名、搬移、題型卡生成與編輯
-│   │   ├── practice.py       # 練習組、類題解題流程與練習紀錄驗收
+│   │   ├── practice.py       # 練習組、類題解題流程、練習紀錄驗收、重寫次數與需要協助
 │   │   ├── bundles.py        # 分享包匯出與匯入
+│   │   ├── reports.py        # GET／POST /api/reports/weekly（家長報告）
 │   │   └── speech.py         # POST /api/speech、GET /api/speech/available
 │   └── static/
 │       ├── index.html        # 前端版面（主題 tabs＋多選題型卡片＋「全選本類」＋固定動作列＋專用列印容器 #printSheet）
@@ -69,7 +71,8 @@ BoyMath/
     ├── flow.js               # 需要 npm install playwright
     ├── frontend_lint.py      # 跑前端 eslint（需先 npm ci）
     ├── sample.png            # 測試用圖片
-    └── spec0014/             # 複習選題、命名卡與合併後驗收（Playwright＋FakeSolver）
+    ├── spec0014/             # 複習選題、命名卡與合併後驗收（Playwright＋FakeSolver）
+    └── spec0024/             # 家長標記與家長報告（搭配 serve_0024.py）
 ```
 
 ## 執行流程
@@ -101,6 +104,8 @@ FastAPI ──┬── SQLite（data/boymath.db）
 15. `POST /api/import` 讀分享包（上限 8 MB）→ `bundle.parse_bundle` 驗證 `format`／`format_version`／欄位 → `bundle.to_import_payload` 轉純資料 → `db.import_bundle` 單一 transaction 寫入（同名合併、卡既有優先、`problem_text` 相同跳過、`image_path` 空字串）→ 回摘要並寫 `app_log` `bundle_imported`。
 16. `POST /api/speech` 收到一拍的觀念說明 → `speech.service.synthesize` 查記憶體快取，沒命中就轉 `TTS_BASE_URL/v1/audio/speech`（OpenAI 相容 JSON）→ 回音訊位元組（content-type 照服務回傳轉發）；服務連不到回 503 `tts_unavailable`、回非音訊回 502 `tts_error`，都寫 `app_log` `tts_failed`。`GET /api/speech/available` 查 TTS 的 `/health`（結果快取 60 秒），前端據此決定畫不畫「聽」與「全部念」。
 17. `POST /api/categories` body `{name}` 建立空主題（命名卡「＋ 新增主題」用）；同名回 409 `category_name_taken`，成功寫 `app_log` `category_created`。
+18. `POST /api/practice-sets/{id}/items/{no}/redo` body `{delta: 1 | -1}` 加減 `practice_item.redo_count`（最低 0）；`POST …/assist` 切換 `practice_item.assisted`。兩者與驗收獨立、不寫 `app_log`（見 [ADR 0016](adr/0016-練習紀錄加重寫次數與需要協助.md)）。
+19. `GET /api/reports/weekly?week_start=`（省略＝本週，週一到週日、伺服器本機時區）→ `report.build_report_facts` 從 `db.list_report_items`／`db.list_report_patterns` 即時算報告事實（只有題型名、大分類名與整數，不含題目文字與答案；題型覆蓋算到該週週日）→ 有 `parent_report` 存檔就回存檔並比對事實（不比 `as_of` 與下一步）標 `stale`；沒有活動回固定文字「這週沒有練習紀錄」。`POST /api/reports/weekly` 有活動才呼叫 `solver.generate_parent_report`（`kind="parent_report"`，經共用 semaphore；`report_problems` 檢查句數、條數、名稱與 `BANNED_REPORT_TERMS`，不合格帶錯誤重試一次）→ 存檔覆蓋同一週 → 回同 GET 的格式。週起點不合法回 422 `invalid_week`，模型錯誤沿用 503 `llm_not_configured`、502 `agent_failed`；失敗時不產生模板報告，前端只顯示錯誤與題型覆蓋。見 [spec 0024](specs/0024-家長報告書.md)。
 
 ## 開發指令
 

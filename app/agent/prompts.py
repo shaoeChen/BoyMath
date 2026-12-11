@@ -157,6 +157,48 @@ def practice_solution_prompt(problem_text: str, answer: str | None) -> str:
 - JSON 以外一個字都不多寫。"""
 
 
+def parent_report_prompt(facts_json: str) -> str:
+    """產生「家長報告週記」的 prompt；`facts_json` 是程式算好的報告事實。"""
+    return f"""你在幫一位家長寫小孩這一週的數學學習週記。讀者是家長，小孩本人也可能會看到。
+
+下面是程式從練習紀錄整理出來的事實（JSON）：
+{facts_json}
+
+欄位意思：
+- learned_patterns：這週有題目被家長驗收的題型。
+- new_patterns：這週第一次驗收的題型，寫成「這週新學會」。
+- new_categories：這週第一次練習到的大分類，寫成「第一次碰到」。
+- touched_not_accepted：這週出過題、還沒驗收的題型。
+- needs_practice：程式判定需要多一點練習的題型。
+- coverage：每個大分類「N 個題型中驗收過 M 個」，以及還沒碰過的題型。
+- next_step_candidates：程式挑好的下一步；kind 是 practice_more（補一組）、
+  accept_on_paper（拿紙本來驗收）、try_pattern（試試這個題型）；
+  days_since_active 是距離上次練習的天數。
+
+只回傳一個 JSON 物件，不要 markdown 框、不要任何其他文字。格式：
+{{
+  "summary": "3 到 5 句的敘述",
+  "learned": ["這週學了什麼，一條一個題型"],
+  "practice_more": ["哪個題型需要多一點練習"],
+  "next_steps": ["具體的下一步"]
+}}
+
+規則：
+- 只能使用提供的資料；資料裡沒有的事不要寫，也不要推測原因（例如不要寫「可能是不專心」）。
+- summary 寫 3 到 5 句，每句以「。」結尾。
+- learned 寫學了什麼：用「這週新學會」「第一次碰到」「又練了」描述，並帶出題型覆蓋，
+  例如「指數的 5 個題型裡已經驗收過 3 個」。
+- practice_more 只寫 needs_practice 裡的題型，用「需要多一點練習」「再熟悉一下」這種中性說法，
+  不寫次數；needs_practice 是空的就回空清單，不要硬湊。
+- next_steps 只寫 next_step_candidates 裡的項目，每條都要指名題型與動作（補一組、拿紙本來驗收、
+  試試某題型），天數寫成家長看得懂的話，例如「兩天沒碰」；條數不能比 next_step_candidates 多。
+- 不要用分數、成績、百分比、正確率、錯誤率、排名或名次描述表現；不要比較，
+  不要跟別人或同學比；不要指責，不要用「粗心」「偷懶」「不認真」這種字。
+- 口吻溫和、具體、不誇大；用正體中文。
+- 題型名稱與大分類名稱照資料原樣寫，要框起來時用「」，「」裡只放資料裡有的名稱。
+- JSON 以外一個字都不多寫。"""
+
+
 def retry_message(message: str, error: str) -> str:
     """把驗證錯誤接在原本的 prompt 後面，讓模型知道哪裡要改。"""
     return (

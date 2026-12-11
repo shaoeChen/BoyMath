@@ -828,6 +828,119 @@ body {
   color: #065f46;
 }
 
+/* 需要協助用琥珀色，與驗收的綠色分開；選中時另有 ✓，不只靠顏色（ADR 0016） */
+.practice-log-item .practice-assist.is-done {
+  border-color: #b45309;
+  color: #92400e;
+  background: #fffbeb;
+}
+
+.practice-log-item .practice-assist.is-done:hover {
+  border-color: #b45309;
+  color: #78350f;
+}
+
+.practice-log-item .practice-redo-undo {
+  min-width: 44px;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+/* ---------- 家長報告（spec 0024） ---------- */
+
+.parent-report {
+  margin-top: 12px;
+}
+
+.parent-report-body {
+  margin-top: 10px;
+  border: 1px solid #e4ecfc;
+  border-radius: 13px;
+  background: #fff;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.parent-report-body.hidden {
+  display: none;
+}
+
+.parent-report-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.parent-report-week {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.parent-report-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.parent-report-status-text {
+  font-size: 12px;
+  color: #475569;
+  margin-right: auto;
+}
+
+.parent-report-status-text.is-stale {
+  color: #b45309;
+  font-weight: 600;
+}
+
+.parent-report-generate.is-primary {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}
+
+.parent-report-generate.is-primary:hover {
+  background: #1d4ed8;
+  color: #fff;
+}
+
+.parent-report-error {
+  font-size: 13px;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.parent-report-summary {
+  font-size: 14px;
+  line-height: 1.7;
+  color: #0f172a;
+}
+
+.parent-report-heading {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 4px;
+}
+
+.parent-report-list {
+  list-style: disc;
+  padding-left: 20px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #334155;
+}
+
 /* ---------- 命名卡 ---------- */
 
 .naming-chips {

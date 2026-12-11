@@ -16,11 +16,14 @@ from app import config
 from app.agent import prompts
 from app.agent.errors import LlmError, LlmNotConfiguredError, SolverError
 from app.agent.llm_client import ImagePart, chat
+from app.report import report_problems
 from app.schema import (
+    ParentReport,
     PatternGuide,
     PracticeItem,
     PracticeSet,
     PracticeSolution,
+    ReportFacts,
     Solution,
     Step,
 )
@@ -69,6 +72,10 @@ class Solver(Protocol):
         self, category_name: str, pattern_name: str, example_text: str
     ) -> PatternGuide:
         """依大分類、題型與範例題目，寫一張可重複使用的題型卡。"""
+        ...
+
+    async def generate_parent_report(self, facts: ReportFacts) -> ParentReport:
+        """依報告事實寫一週的家長報告。"""
         ...
 
 
@@ -183,6 +190,25 @@ class FakeSolver:
         del category_name, pattern_name, example_text
         return _fake_pattern_guide()
 
+    async def generate_parent_report(self, facts: ReportFacts) -> ParentReport:
+        """用固定模板從事實組出家長報告，只給測試與沒有模型的開發用。"""
+        learned = [f"又練了{item.pattern_name}" for item in facts.learned_patterns]
+        practice_more = [f"{item.pattern_name}需要多一點練習" for item in facts.needs_practice]
+        actions = {
+            "practice_more": "補一組",
+            "accept_on_paper": "拿紙本來驗收",
+            "try_pattern": "試試看",
+        }
+        next_steps = [
+            f"{step.pattern_name}：{actions[step.kind]}" for step in facts.next_step_candidates
+        ]
+        return ParentReport(
+            summary="這週有練習紀錄。家長報告由測試模板產生。下面列出題型與下一步。",
+            learned=learned[: config.MAX_REPORT_LIST_ITEMS],
+            practice_more=practice_more[: config.MAX_REPORT_LIST_ITEMS],
+            next_steps=next_steps[: config.MAX_REPORT_LIST_ITEMS],
+        )
+
 
 def _load_json(reply: str) -> object:
     """從模型回覆裡挖出 JSON 物件；模型偶爾會包 markdown 或加前後說明。"""
@@ -241,6 +267,18 @@ def _parse_pattern_guide(reply: str) -> tuple[PatternGuide | None, str | None]:
         return PatternGuide.model_validate(_load_json(reply)), None
     except ValueError as exc:
         return None, str(exc)
+
+
+def _parse_parent_report(reply: str, facts: ReportFacts) -> tuple[ParentReport | None, str | None]:
+    """驗證家長報告：型別之外還要守住句數、條數、名稱與禁用詞。"""
+    try:
+        report = ParentReport.model_validate(_load_json(reply))
+    except ValueError as exc:
+        return None, str(exc)
+    problem = report_problems(report, facts)
+    if problem is not None:
+        return None, problem
+    return report, None
 
 
 class LlmSolver:
@@ -320,6 +358,21 @@ class LlmSolver:
         if guide is not None:
             return guide
         raise SolverError(f"模型兩次寫的題型卡都不合格：{second_error}")
+
+    async def generate_parent_report(self, facts: ReportFacts) -> ParentReport:
+        """依報告事實取回驗證過的家長報告。"""
+        message = prompts.parent_report_prompt(facts.model_dump_json(indent=2))
+        reply = await self._ask(message, ())
+        report, error = _parse_parent_report(reply, facts)
+        if report is not None:
+            return report
+
+        assert error is not None
+        reply = await self._ask(prompts.retry_message(message, error), ())
+        report, second_error = _parse_parent_report(reply, facts)
+        if report is not None:
+            return report
+        raise SolverError(f"模型兩次寫的家長報告都不合格：{second_error}")
 
     async def _ask(self, message: str, images: Sequence[ImagePart]) -> str:
         async with self._slots:

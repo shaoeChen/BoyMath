@@ -333,6 +333,8 @@ class PracticeLogItem(BaseModel):
     tip: str | None = None
     answer: str | None = None
     accepted_at: str | None = None
+    redo_count: int = 0
+    assisted: bool = False
     pattern_id: int | None = None
     pattern_name: str | None = None
     category_name: str | None = None
@@ -355,6 +357,128 @@ class PracticeItemAcceptResponse(BaseModel):
 
     item_no: int
     accepted_at: str | None = None
+
+
+class PracticeItemRedoRequest(BaseModel):
+    """重寫次數加一或減一（誤點修正）。"""
+
+    delta: Literal[1, -1]
+
+
+class PracticeItemRedoResponse(BaseModel):
+    """重寫次數加減後的最新狀態。"""
+
+    item_no: int
+    redo_count: int
+
+
+class PracticeItemAssistResponse(BaseModel):
+    """需要協助切換後的最新狀態。"""
+
+    item_no: int
+    assisted: bool
+
+
+class ReportPattern(BaseModel):
+    """報告事實裡的一個題型：只有名稱，不帶題目文字與答案。"""
+
+    pattern_name: str
+    category_name: str
+
+
+class LearnedPattern(ReportPattern):
+    """本週有類題被驗收的題型與本週驗收題數。"""
+
+    accepted_count: int
+
+
+class CategoryCoverage(BaseModel):
+    """題型覆蓋：一個大分類的題型總數、曾驗收過的題型數與還沒碰過的題型（整數，不算比率）。"""
+
+    category_name: str
+    pattern_count: int
+    accepted_pattern_count: int
+    untouched_patterns: list[str] = Field(default_factory=list)
+
+
+class NextStepCandidate(BaseModel):
+    """程式挑出的下一步：補一組、拿紙本來驗收，或試試還沒碰的題型。"""
+
+    kind: Literal["practice_more", "accept_on_paper", "try_pattern"]
+    pattern_name: str
+    category_name: str
+    days_since_active: int | None = None
+
+
+class ReportFacts(BaseModel):
+    """報告事實：程式從練習紀錄算出的一週事實，模型只能使用其中的內容。"""
+
+    week_start: str
+    week_end: str
+    as_of: str
+    learned_patterns: list[LearnedPattern] = Field(default_factory=list)
+    new_patterns: list[ReportPattern] = Field(default_factory=list)
+    new_categories: list[str] = Field(default_factory=list)
+    touched_not_accepted: list[ReportPattern] = Field(default_factory=list)
+    needs_practice: list[ReportPattern] = Field(default_factory=list)
+    coverage: list[CategoryCoverage] = Field(default_factory=list)
+    next_step_candidates: list[NextStepCandidate] = Field(default_factory=list)
+
+    def has_activity(self) -> bool:
+        """這週有沒有出題或驗收；沒有就不呼叫模型。"""
+        return bool(self.learned_patterns or self.touched_not_accepted)
+
+    def names(self) -> set[str]:
+        """事實裡出現的所有題型名與大分類名。"""
+        refs: list[ReportPattern] = [
+            *self.learned_patterns,
+            *self.new_patterns,
+            *self.touched_not_accepted,
+            *self.needs_practice,
+        ]
+        found = {name for ref in refs for name in (ref.pattern_name, ref.category_name)}
+        found.update(self.new_categories)
+        for step in self.next_step_candidates:
+            found.update((step.pattern_name, step.category_name))
+        for item in self.coverage:
+            found.add(item.category_name)
+            found.update(item.untouched_patterns)
+        return found
+
+
+class ParentReport(BaseModel):
+    """家長報告的輸出契約：一段敘述加三段清單。"""
+
+    summary: str = Field(min_length=1)
+    learned: list[str] = Field(default_factory=list, max_length=config.MAX_REPORT_LIST_ITEMS)
+    practice_more: list[str] = Field(default_factory=list, max_length=config.MAX_REPORT_LIST_ITEMS)
+    next_steps: list[str] = Field(default_factory=list, max_length=config.MAX_REPORT_LIST_ITEMS)
+
+    @field_validator("learned", "practice_more", "next_steps")
+    @classmethod
+    def no_blank_items(cls, value: list[str]) -> list[str]:
+        """清單的每一條都要有字。"""
+        if any(not item.strip() for item in value):
+            raise ValueError("清單裡不能有空白的條目")
+        return value
+
+
+class WeeklyReportRequest(BaseModel):
+    """產生某週的家長報告；省略週起點就是本週。"""
+
+    week_start: str | None = None
+
+
+class WeeklyReportResponse(BaseModel):
+    """某週的家長報告：即時事實、存檔敘述與是否過時。"""
+
+    week_start: str
+    week_end: str
+    has_activity: bool
+    facts: ReportFacts
+    report: ParentReport | None = None
+    created_at: str | None = None
+    stale: bool = False
 
 
 class BundleScope(BaseModel):

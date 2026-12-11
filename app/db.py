@@ -70,7 +70,16 @@ CREATE TABLE IF NOT EXISTS practice_item (
   answer          TEXT,
   accepted_at     TEXT,
   pattern_id      INTEGER REFERENCES pattern(id),
+  redo_count      INTEGER NOT NULL DEFAULT 0,
+  assisted        INTEGER NOT NULL DEFAULT 0,
   UNIQUE (practice_set_id, item_no)
+);
+
+CREATE TABLE IF NOT EXISTS parent_report (
+  week_start  TEXT PRIMARY KEY,
+  facts_json  TEXT NOT NULL,
+  report_json TEXT NOT NULL,
+  created_at  TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS agent_call (
@@ -231,6 +240,8 @@ def init_db(conn: sqlite3.Connection) -> None:
     _add_column_if_missing(conn, "practice_set", "pattern_id", "INTEGER REFERENCES pattern(id)")
     _add_column_if_missing(conn, "practice_item", "accepted_at", "TEXT")
     _add_column_if_missing(conn, "practice_item", "pattern_id", "INTEGER REFERENCES pattern(id)")
+    _add_column_if_missing(conn, "practice_item", "redo_count", "INTEGER NOT NULL DEFAULT 0")
+    _add_column_if_missing(conn, "practice_item", "assisted", "INTEGER NOT NULL DEFAULT 0")
     _rebuild_practice_set_if_needed(conn)
     _backfill_patterns(conn)
     conn.commit()
@@ -900,7 +911,7 @@ def list_practice_items_for_sets(
     placeholders = ",".join("?" for _ in set_ids)
     return conn.execute(
         "SELECT pi.practice_set_id, pi.item_no, pi.problem_text, pi.tip, pi.answer,"
-        " pi.accepted_at, pi.pattern_id, pat.name AS pattern_name,"
+        " pi.accepted_at, pi.redo_count, pi.assisted, pi.pattern_id, pat.name AS pattern_name,"
         " pat.guide_json AS pattern_guide_json, c.name AS category_name"
         " FROM practice_item AS pi"
         " LEFT JOIN pattern AS pat ON pat.id = pi.pattern_id"
@@ -934,6 +945,101 @@ def toggle_practice_item_accept(
         "SELECT item_no, accepted_at FROM practice_item WHERE practice_set_id = ? AND item_no = ?",
         (set_id, item_no),
     ).fetchone()
+
+
+def change_practice_item_redo(
+    conn: sqlite3.Connection, set_id: int, item_no: int, delta: int
+) -> sqlite3.Row | None:
+    """把一道類題的重寫次數加減 `delta`，最低 0。
+
+    回傳含 `item_no` 與最新 `redo_count` 的列；類題不存在回 None。
+    """
+    cursor = conn.execute(
+        "UPDATE practice_item SET redo_count = MAX(redo_count + ?, 0)"
+        " WHERE practice_set_id = ? AND item_no = ?",
+        (delta, set_id, item_no),
+    )
+    conn.commit()
+    if cursor.rowcount == 0:
+        return None
+    return conn.execute(
+        "SELECT item_no, redo_count FROM practice_item WHERE practice_set_id = ? AND item_no = ?",
+        (set_id, item_no),
+    ).fetchone()
+
+
+def toggle_practice_item_assist(
+    conn: sqlite3.Connection, set_id: int, item_no: int
+) -> sqlite3.Row | None:
+    """切換一道類題的需要協助標記（0／1）。
+
+    回傳含 `item_no` 與最新 `assisted` 的列；類題不存在回 None。
+    """
+    cursor = conn.execute(
+        "UPDATE practice_item SET assisted = 1 - assisted"
+        " WHERE practice_set_id = ? AND item_no = ?",
+        (set_id, item_no),
+    )
+    conn.commit()
+    if cursor.rowcount == 0:
+        return None
+    return conn.execute(
+        "SELECT item_no, assisted FROM practice_item WHERE practice_set_id = ? AND item_no = ?",
+        (set_id, item_no),
+    ).fetchone()
+
+
+def list_report_items(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """家長報告用：所有有歸屬題型的類題，含出題時間、驗收、重寫次數與協助標記。
+
+    不取題目文字與答案，報告事實不需要也不該帶。
+    """
+    return conn.execute(
+        "SELECT pi.pattern_id, pat.name AS pattern_name, pat.category_id,"
+        " c.name AS category_name, ps.created_at AS set_created_at,"
+        " pi.accepted_at, pi.redo_count, pi.assisted"
+        " FROM practice_item AS pi"
+        " JOIN practice_set AS ps ON ps.id = pi.practice_set_id"
+        " JOIN pattern AS pat ON pat.id = pi.pattern_id"
+        " JOIN problem_type AS c ON c.id = pat.category_id"
+        " ORDER BY ps.created_at, pi.id"
+    ).fetchall()
+
+
+def list_report_patterns(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """家長報告的題型覆蓋用：每個題型與它最早一題的建立時間（沒有題目為 NULL）。"""
+    return conn.execute(
+        "SELECT pat.id, pat.name, pat.category_id, c.name AS category_name,"
+        " (SELECT MIN(p.created_at) FROM problem AS p WHERE p.pattern_id = pat.id)"
+        "   AS first_problem_at"
+        " FROM pattern AS pat JOIN problem_type AS c ON c.id = pat.category_id"
+        " ORDER BY c.name, pat.name"
+    ).fetchall()
+
+
+def get_parent_report(conn: sqlite3.Connection, week_start: str) -> sqlite3.Row | None:
+    """取得某週存檔的家長報告。"""
+    return conn.execute(
+        "SELECT week_start, facts_json, report_json, created_at FROM parent_report"
+        " WHERE week_start = ?",
+        (week_start,),
+    ).fetchone()
+
+
+def save_parent_report(
+    conn: sqlite3.Connection, week_start: str, facts_json: str, report_json: str
+) -> str:
+    """存下某週的家長報告；同一週重新產生就覆蓋。回傳產生時間。"""
+    now = utc_now()
+    conn.execute(
+        "INSERT INTO parent_report (week_start, facts_json, report_json, created_at)"
+        " VALUES (?, ?, ?, ?)"
+        " ON CONFLICT(week_start) DO UPDATE SET facts_json = excluded.facts_json,"
+        " report_json = excluded.report_json, created_at = excluded.created_at",
+        (week_start, facts_json, report_json, now),
+    )
+    conn.commit()
+    return now
 
 
 def write_agent_call(
