@@ -11,6 +11,7 @@ from app.agent import prompts
 from app.agent.errors import LlmNotConfiguredError
 from app.agent.llm_client import ImagePart
 from app.agent.service import LlmSolver, SolverError
+from app.schema import ReportFacts
 
 PATTERN_GUIDE = {
     "recognize": "題目要求兩個以上整數的共同最大因數。",
@@ -384,3 +385,80 @@ async def test_llm_solver_concurrency_limit_follows_argument():
     )
 
     assert runner.peak == 2
+
+
+REPORT_FACTS = {
+    "week_start": "2026-12-07",
+    "week_end": "2026-12-13",
+    "as_of": "2026-12-11",
+    "learned_patterns": [{"pattern_name": "指數律", "category_name": "指數", "accepted_count": 2}],
+    "needs_practice": [{"pattern_name": "相向而行", "category_name": "相遇問題"}],
+    "next_step_candidates": [
+        {
+            "kind": "practice_more",
+            "pattern_name": "相向而行",
+            "category_name": "相遇問題",
+            "days_since_active": 2,
+        }
+    ],
+}
+
+PARENT_REPORT = {
+    "summary": "這週新學會了「指數律」。驗收了兩題。「相向而行」需要再熟悉一下。",
+    "learned": ["這週新學會：指數律"],
+    "practice_more": ["相向而行需要多一點練習"],
+    "next_steps": ["相向而行兩天沒碰，可以補一組"],
+}
+
+
+def _report_facts() -> ReportFacts:
+    return ReportFacts.model_validate(REPORT_FACTS)
+
+
+async def test_generate_parent_report_returns_validated_report():
+    runner = FakeRunner(json.dumps(PARENT_REPORT, ensure_ascii=False))
+
+    result = await LlmSolver(runner).generate_parent_report(_report_facts())
+
+    assert result.summary == PARENT_REPORT["summary"]
+    assert "指數律" in runner.calls[0][0]
+
+
+async def test_parent_report_retries_once_with_error_then_fails():
+    bad = json.dumps({**PARENT_REPORT, "summary": "這週成績很好。很棒。繼續。"}, ensure_ascii=False)
+    runner = FakeRunner(bad, bad)
+
+    with pytest.raises(SolverError):
+        await LlmSolver(runner).generate_parent_report(_report_facts())
+
+    assert len(runner.calls) == 2
+    assert "成績" in runner.calls[1][0].split("上一次的回覆不能用：")[1]
+
+
+async def test_parent_report_retry_can_succeed():
+    bad = json.dumps({**PARENT_REPORT, "summary": "一句。"}, ensure_ascii=False)
+    runner = FakeRunner(bad, json.dumps(PARENT_REPORT, ensure_ascii=False))
+
+    result = await LlmSolver(runner).generate_parent_report(_report_facts())
+
+    assert result.next_steps == PARENT_REPORT["next_steps"]
+    assert len(runner.calls) == 2
+
+
+def test_parent_report_prompt_contains_tone_rules():
+    prompt = prompts.parent_report_prompt("{}")
+
+    for phrase in ("只能使用提供的資料", "不要用分數", "不要比較", "不要推測原因", "不要指責"):
+        assert phrase in prompt
+    for part in ("learned", "practice_more", "next_steps", "3 到 5 句"):
+        assert part in prompt
+
+
+async def test_parent_report_goes_through_shared_semaphore():
+    runner = ConcurrencyRunner(json.dumps(PARENT_REPORT, ensure_ascii=False))
+    solver = LlmSolver(runner)
+
+    await asyncio.gather(*(solver.generate_parent_report(_report_facts()) for _ in range(4)))
+
+    assert runner.calls == 4
+    assert runner.peak == 1

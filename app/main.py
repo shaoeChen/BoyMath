@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app import config, db
 from app.agent import llm_client
-from app.routers import bundles, categories, patterns, practice, problems, speech
+from app.routers import bundles, categories, patterns, practice, problems, reports, speech
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
@@ -73,6 +73,7 @@ app.include_router(categories.router)
 app.include_router(patterns.router)
 app.include_router(practice.router)
 app.include_router(bundles.router)
+app.include_router(reports.router)
 app.include_router(speech.router)
 
 app.mount("/", StaticFiles(directory=config.STATIC_DIR, html=True), name="static")

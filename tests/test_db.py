@@ -964,3 +964,90 @@ def test_merge_categories_updates_practice_items_and_mixed_sets(conn):
         pattern_b,
     ]
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_practice_item_redo_and_assist_columns_migrate_with_zero_default(tmp_path):
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)
+    old.executescript(
+        """
+        CREATE TABLE practice_set (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          type_id INTEGER,
+          pattern_id INTEGER,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE practice_item (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          practice_set_id INTEGER NOT NULL,
+          item_no INTEGER NOT NULL,
+          problem_text TEXT NOT NULL,
+          tip TEXT,
+          answer TEXT,
+          accepted_at TEXT,
+          pattern_id INTEGER
+        );
+        INSERT INTO practice_set (type_id, pattern_id, created_at)
+          VALUES (NULL, NULL, '2026-12-01T00:00:00+00:00');
+        INSERT INTO practice_item (practice_set_id, item_no, problem_text, tip, answer, accepted_at)
+          VALUES (1, 1, '求 24 與 36 的最大公因數', '先分解', '12', '2026-12-02T00:00:00+00:00');
+        """
+    )
+    old.commit()
+    old.close()
+
+    conn = db.connect(path)
+    try:
+        db.init_db(conn)
+        item = conn.execute("SELECT * FROM practice_item WHERE id = 1").fetchone()
+    finally:
+        conn.close()
+
+    assert item["redo_count"] == 0
+    assert item["assisted"] == 0
+    assert item["problem_text"] == "求 24 與 36 的最大公因數"
+    assert item["tip"] == "先分解"
+    assert item["accepted_at"] == "2026-12-02T00:00:00+00:00"
+
+
+def test_practice_item_redo_count_never_goes_below_zero(conn):
+    _, _, set_id = _seed_practice(conn)
+
+    assert db.change_practice_item_redo(conn, set_id, 1, 1)["redo_count"] == 1
+    assert db.change_practice_item_redo(conn, set_id, 1, 1)["redo_count"] == 2
+    assert db.change_practice_item_redo(conn, set_id, 1, -1)["redo_count"] == 1
+    assert db.change_practice_item_redo(conn, set_id, 1, -1)["redo_count"] == 0
+    assert db.change_practice_item_redo(conn, set_id, 1, -1)["redo_count"] == 0
+    assert db.change_practice_item_redo(conn, set_id, 9, 1) is None
+
+
+def test_practice_item_assist_toggles(conn):
+    _, _, set_id = _seed_practice(conn)
+
+    assert db.toggle_practice_item_assist(conn, set_id, 1)["assisted"] == 1
+    assert db.toggle_practice_item_assist(conn, set_id, 1)["assisted"] == 0
+    assert db.toggle_practice_item_assist(conn, 999, 1) is None
+
+
+def test_unaccept_keeps_redo_count_and_assist(conn):
+    _, _, set_id = _seed_practice(conn)
+    db.change_practice_item_redo(conn, set_id, 1, 1)
+    db.toggle_practice_item_assist(conn, set_id, 1)
+
+    db.toggle_practice_item_accept(conn, set_id, 1)
+    db.toggle_practice_item_accept(conn, set_id, 1)
+
+    item = db.list_practice_items_for_sets(conn, [set_id])[0]
+    assert item["accepted_at"] is None
+    assert item["redo_count"] == 1
+    assert item["assisted"] == 1
+
+
+def test_save_parent_report_overwrites_the_same_week(conn):
+    db.save_parent_report(conn, "2026-12-07", '{"a": 1}', '{"summary": "一"}')
+    db.save_parent_report(conn, "2026-12-07", '{"a": 2}', '{"summary": "二"}')
+
+    saved = db.get_parent_report(conn, "2026-12-07")
+    assert saved["facts_json"] == '{"a": 2}'
+    assert saved["report_json"] == '{"summary": "二"}'
+    assert db.get_parent_report(conn, "2026-11-30") is None
