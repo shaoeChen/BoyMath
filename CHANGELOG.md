@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Frontend lint: `eslint` (flat config in `eslint.config.js`, run with `npm run lint`) enforces the frontend coding standards for event handlers, `innerHTML`, KaTeX `throwOnError: false`, and rich-text fields; CI runs it in a new `frontend-lint` job.
+
 ## [0.2.0] - 2026-12-10
 
 ### Added

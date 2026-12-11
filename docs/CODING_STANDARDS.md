@@ -1,8 +1,8 @@
 # 寫法規則
 
-每條規則都標注執行方式：**lint**（`ruff` 自動檢查）、**測試**（`pytest`）、**人工 review**。
+每條規則都標注執行方式：**lint**（Python 用 `ruff`、前端 JavaScript 用 `eslint` 自動檢查）、**測試**（`pytest`）、**人工 review**。
 
-`ruff` 的設定放在 `pyproject.toml`，規則代碼寫在括號裡。
+`ruff` 的設定放在 `pyproject.toml`，規則代碼寫在括號裡。`eslint` 的設定放在 repo 根目錄的 `eslint.config.js`，前端規則用 `no-restricted-syntax` 實作，錯誤訊息開頭標注規則編號（例如「規則 22：」），見 [spec 0023](specs/0023-前端引入eslint.md)。
 
 ## Python
 
@@ -44,12 +44,12 @@
 
 | # | 規則 | 執行方式 |
 |---|---|---|
-| 21 | 事件一律用 `addEventListener`，不得用 HTML 的 `onclick` 屬性。 | 人工 review |
-| 22 | 不得把使用者內容直接塞進 `innerHTML`；文字一律用 `textContent`。 | 人工 review |
-| 23 | KaTeX 渲染一律帶 `throwOnError: false`，數學式壞掉不能讓整個區塊消失。 | 人工 review |
-| 24 | 互動元素的最小點擊區 44×44 px，且要有可見的 focus 樣式。 | 人工 review |
-| 25 | 動畫要支援 `prefers-reduced-motion`。 | 人工 review |
-| 29 | 題目、答案、提示、破題句、思考問答與步驟文字可能含 `^` 次方：這些欄位用 `renderRichText`／`appendRichText`，答案走 `renderMath`，不得直接 `textContent`（見 [spec 0017](specs/0017-次方記法顯示修正.md)）。 | 人工 review |
+| 21 | 事件一律用 `addEventListener`，不得用 HTML 的 `onclick` 屬性。（`no-restricted-syntax`：JS 裡指定 `on*` 屬性、`setAttribute('on*')`） | lint；`index.html` 的 `on*` 屬性由測試（`test_index_html_has_no_inline_event_handlers`） |
+| 22 | 不得把使用者內容直接塞進 `innerHTML`；文字一律用 `textContent`。（`no-restricted-syntax`：一律禁用 `innerHTML`／`outerHTML`／`insertAdjacentHTML`／`document.write`，不分內容來源） | lint |
+| 23 | KaTeX 渲染一律帶 `throwOnError: false`，數學式壞掉不能讓整個區塊消失。（`no-restricted-syntax`：`katex.render`／`katex.renderToString` 的參數裡沒有 `throwOnError: false` 字面值就報錯） | lint |
+| 24 | 互動元素的最小點擊區 44×44 px，且要有可見的 focus 樣式。 | 人工 review（CSS／視覺規則，`eslint` 管不到） |
+| 25 | 動畫要支援 `prefers-reduced-motion`。 | 人工 review（CSS 規則，`eslint` 管不到） |
+| 29 | 題目、答案、提示、破題句、思考問答與步驟文字可能含 `^` 次方：這些欄位用 `renderRichText`／`appendRichText`，答案走 `renderMath`，不得直接 `textContent`（見 [spec 0017](specs/0017-次方記法顯示修正.md)）。（`no-restricted-syntax`：`textContent =`、`createTextNode(...)`、`el()` 第三個參數裡出現 `problem_text`、`final_answer`、`answer`、`tip`、`key_move`、`ask`、`say`、`why` 欄位就報錯；欄位清單在 `eslint.config.js` 的 `RICH_TEXT_FIELDS`） | lint；新增可能含 `^` 的欄位時，加進 `RICH_TEXT_FIELDS` 靠人工 review |
 
 ## 測試
 
@@ -60,4 +60,4 @@
 
 ## 棘輪
 
-目前沒有既有違規，基準數量為 0。日後若引入新規則而既有程式碼已有違規，要在本節記錄基準數量，並只允許下降。
+目前沒有既有違規，基準數量為 0（`eslint` 引入時的 2 處 `innerHTML` 已在 [spec 0023](specs/0023-前端引入eslint.md) 修掉）。日後若引入新規則而既有程式碼已有違規，要在本節記錄基準數量，並只允許下降。
