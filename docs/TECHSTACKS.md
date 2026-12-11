@@ -4,7 +4,7 @@
 
 | 層 | 技術 | 版本 | 套件管理 | lint | 測試 |
 |---|---|---|---|---|---|
-| 前端 | 原生 JavaScript | ES2022 | 無（CDN 引入） | 無（見下方說明） | 手動驗證 |
+| 前端 | 原生 JavaScript | ES2022 | 無（CDN 引入）；lint 工具用 npm | eslint 9（flat config） | 手動驗證 |
 | 前端樣式 | Tailwind CSS | CDN | 無 | 無 | 手動驗證 |
 | 前端數學排版 | KaTeX | 0.16.9 CDN | 無 | 無 | 手動驗證 |
 | 後端 | FastAPI + uvicorn | 最新穩定版 | uv | ruff | pytest |
@@ -32,13 +32,22 @@ uv run uvicorn app.main:app --reload
 
 - 不使用框架、不使用建置流程。瀏覽器直接載入 `app/static/` 下的檔案。
 - Tailwind 與 KaTeX 都走 CDN，版本在 HTML 內固定。
-- **目前沒有 lint**：MVP 階段前端只有一個頁面，規則靠 `CODING_STANDARDS.md` 的人工 review。若前端超過三個檔案，再引入 eslint（已記在 [IDEAS.md](IDEAS.md)）。
+- lint：`eslint`（flat config，設定在 repo 根目錄 `eslint.config.js`，只檢查 `app/static/**/*.js`），瀏覽器環境、`sourceType: script`、`katex` 為唯讀全域。`package.json` 只放開發用的 lint 依賴（版本鎖在 `package-lock.json`），不是建置流程，瀏覽器仍直接載入原始檔。規則對應見 `CODING_STANDARDS.md` 規則 21、22、23、29，決策見 [spec 0023](specs/0023-前端引入eslint.md)。
+
+指令：
+
+```bash
+npm ci
+npm run lint                      # 等同 eslint --max-warnings=0 app/static
+uv run python verify/frontend_lint.py
+```
 
 ## 端到端驗證
 
 - `verify/flow.js` 用 Playwright 開真的瀏覽器跑完整流程，並截圖到 `verify/`。
 - `verify/delete_flow.py`、`verify/capture_flow.py`、`verify/library_flow.py` 是 Python 的 Playwright 腳本，分別搭配 `verify/serve_0006.py`、`verify/serve_0007.py`、`verify/serve_0008.py`（FakeSolver）起暫存伺服器。
 - `verify/math_text_flow.py` 搭配 `verify/serve_0017.py`，驗證題目／答案／步驟文字的 `^` 次方排版（先起 `serve_0017.py`，再跑 flow）。
+- `verify/frontend_lint.py` 跑前端 `eslint`，有違規就以非 0 結束（需先 `npm ci`）；CI 的 `frontend-lint` job 跑 `npm run lint`。
 - 需要 `npm install playwright`（Python 腳本用系統 Python 的 playwright），屬於開發輔助，不是系統的一部分；`verify/` 與 `.tmp/` 不在 `ruff` 範圍。
 - 每次改前端都應該跑一次，確認沒有 console error。
 

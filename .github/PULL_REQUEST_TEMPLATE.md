@@ -13,11 +13,12 @@
 - `uv run pytest`
 - `uv run ruff check .`
 - `uv run ruff format --check .`
+- `npm run lint` (frontend eslint)
 - Playwright flow, when UI behavior changed (`verify/`)
 
 ## Checklist
 
 - [ ] Tests added or updated
-- [ ] `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .` pass
+- [ ] `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`, `npm run lint` pass
 - [ ] Docs updated in `docs/` (Traditional Chinese) when behavior changes
 - [ ] No secrets, `.env`, `data/`, or personal photos included
