@@ -41,6 +41,7 @@ TTS_VOICE=zf_xiaoxiao
 - `LLM_BASE_URL`（必填）：base URL，寫到 `/v1`（或該服務的對應路徑）為止；程式會自己接 `/chat/completions`。
 - `LLM_MODEL`（必填）：每次請求原樣送出的模型名稱。**拍題要選吃圖片的模型**；類題與題型卡任何 chat 模型都能用。
 - `LLM_API_KEY`（選填）：有值才帶 `Authorization: Bearer …`；本機服務不需要金鑰就留空。
+- `LLM_TIMEOUT_SECONDS`（選填）：等一次模型回覆的秒數，預設 `120`；CPU 跑的本機慢模型可調大。填錯（不是數字、零或負數）會用回 `120` 並在 log 留警告。
 - `TTS_BASE_URL`（選填）：朗讀用的 TTS 服務（OpenAI 相容的 `/v1/audio/speech`），見 [朗讀](#朗讀選填)；沒設或服務沒開時，「聽」與「全部念」不顯示。
 - `TTS_VOICE`（選填）：語色，預設 `zf_xiaoxiao`。
 

@@ -55,7 +55,7 @@ uv run python verify/frontend_lint.py
 
 - 後端用 `httpx` 直接呼叫 `POST {LLM_BASE_URL}/chat/completions`（`app/agent/llm_client.py`），只送 `model`、`messages`、`stream: false`；圖片用 `image_url` 的 data URL。不再使用 Pi，見 [ADR 0013](adr/0013-模型連線改走OpenAI相容API.md)。
 - 設定只有三個環境變數：`LLM_BASE_URL`、`LLM_MODEL`（必填）、`LLM_API_KEY`（可空，本機服務不需要）；沒有預設值，也不在啟動時探測。常見服務的 base URL 見 [spec 0020](specs/0020-模型連線改走OpenAI相容API.md#22-設定面env)。
-- 逾時固定 120 秒（`config.LLM_TIMEOUT_SECONDS`）；不做 HTTP 層自動重試，驗證失敗重試一次。
+- 逾時預設 120 秒（`config.LLM_TIMEOUT_SECONDS`，可用同名環境變數調整，給 CPU 跑的本機慢模型）；不做 HTTP 層自動重試，驗證失敗重試一次。
 - 金鑰只從環境變數讀取；本機開發填在 `.env`（已列入 `.gitignore`），不寫進程式碼、測試或版控，也不得出現在 log 與錯誤訊息。
 - 測試時不呼叫真的模型：用假的 runner 與 `httpx.MockTransport`。
 

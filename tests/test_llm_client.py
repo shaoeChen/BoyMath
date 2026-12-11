@@ -102,6 +102,43 @@ def test_trailing_slash_in_base_url_is_stripped_by_config(monkeypatch: pytest.Mo
         importlib.reload(config)
 
 
+def test_timeout_defaults_to_120_seconds_when_env_is_unset(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("LLM_TIMEOUT_SECONDS", raising=False)
+
+    assert config.env_positive_seconds("LLM_TIMEOUT_SECONDS", 120) == 120
+
+
+def test_timeout_follows_env_when_set(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", " 600 ")
+    assert config.env_positive_seconds("LLM_TIMEOUT_SECONDS", 120) == 600
+
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "2.5")
+    assert config.env_positive_seconds("LLM_TIMEOUT_SECONDS", 120) == 2.5
+
+
+@pytest.mark.parametrize("raw", ["abc", "0", "-30", "nan", "inf"])
+def test_invalid_timeout_env_falls_back_to_default_with_warning(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, raw: str
+):
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", raw)
+
+    with caplog.at_level("WARNING", logger="app.config"):
+        seconds = config.env_positive_seconds("LLM_TIMEOUT_SECONDS", 120)
+
+    assert seconds == 120
+    assert "LLM_TIMEOUT_SECONDS" in caplog.text
+
+
+def test_config_reads_timeout_from_env_on_load(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "300")
+    reloaded = importlib.reload(config)
+    try:
+        assert reloaded.LLM_TIMEOUT_SECONDS == 300
+    finally:
+        monkeypatch.delenv("LLM_TIMEOUT_SECONDS")
+        importlib.reload(config)
+
+
 async def test_joins_text_parts_when_content_is_a_list():
     reply = _reply(
         [{"type": "text", "text": "前"}, {"type": "other"}, {"type": "text", "text": "後"}]
@@ -183,6 +220,16 @@ async def test_wraps_timeout_as_llm_error():
         raise httpx.ReadTimeout("slow", request=request)
 
     with pytest.raises(LlmError, match="120 秒"):
+        await llm_client.chat("x", transport=httpx.MockTransport(handler))
+
+
+async def test_timeout_error_message_shows_configured_seconds(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(config, "LLM_TIMEOUT_SECONDS", 600)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("slow", request=request)
+
+    with pytest.raises(LlmError, match="超過 600 秒沒有回完"):
         await llm_client.chat("x", transport=httpx.MockTransport(handler))
 
 

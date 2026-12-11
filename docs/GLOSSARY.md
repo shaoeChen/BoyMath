@@ -229,7 +229,8 @@ BoyMath 呼叫語言模型的目的地與身分，由 `LLM_BASE_URL`、`LLM_API_
 - 情境句：「把模型連線換成本機的 Ollama」「模型連線還沒設定，拍題會回 503」。
 - `LLM_BASE_URL` 與 `LLM_MODEL` 都有值才算設定好；`LLM_API_KEY` 可空（本機服務）。
 - 應避免的同義詞：路由（與 FastAPI 的 `app/routers/` 衝突）、provider（Pi 時代的用詞）、端點／endpoint（與 API 端點衝突）、後端。
-- 對應：`app/config.py` 的 `LLM_*`、`app/agent/llm_client.py`（`chat`、`LlmError`）、`app/agent/errors.py` 的 `LlmNotConfiguredError`、錯誤 reason `llm_not_configured`。
+- 選填的 `LLM_TIMEOUT_SECONDS` 調整等一次回覆的秒數（預設 120，`env_positive_seconds` 讀取並檢查是正數）。
+- 對應：`app/config.py` 的 `LLM_*` 與 `env_positive_seconds`、`app/agent/llm_client.py`（`chat`、`LlmError`）、`app/agent/errors.py` 的 `LlmNotConfiguredError`、錯誤 reason `llm_not_configured`。
 
 ### agent 呼叫紀錄 agent_call
 

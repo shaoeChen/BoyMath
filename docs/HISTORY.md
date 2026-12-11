@@ -594,3 +594,19 @@ uff format --check . 全過。
 
 - `npm run lint`、`uv run python verify/frontend_lint.py`：0 違規。
 - `uv run pytest -q`、`uv run ruff check .`、`uv run ruff format --check .` 全過。
+
+## 開放 `LLM_TIMEOUT_SECONDS` 環境變數
+
+- 完成日期：2026-12-11
+- 來源：[spec 0020](specs/0020-模型連線改走OpenAI相容API.md) §7 Q5 的後續（頂端修訂紀錄）；原列在 `IDEAS.md`，小改動直接做，不另開 spec。
+
+### 內容摘要
+
+- `app/config.py`：`LLM_TIMEOUT_SECONDS` 改由環境變數讀取（`env_positive_seconds`），預設 `LLM_DEFAULT_TIMEOUT_SECONDS = 120`；不是數字、零、負數、`nan`、`inf` 一律退回預設並留 `WARNING` log，不讓 app 起不來。整數秒保持 `int`，逾時錯誤訊息顯示「超過 600 秒沒有回完」而不是「600.0 秒」。
+- `LLM_MAX_CONCURRENT_CALLS` 旁補註：逾時從各呼叫拿到 semaphore、送出請求才起算，排隊時間不算（[spec 0022](specs/0022-模型呼叫序列化.md) 行為不變）。
+- `.env.example`、README（英／中）、`TECHSTACKS.md`、`GLOSSARY.md`、`CHANGELOG.md` [Unreleased] 同步；`IDEAS.md` 移除該條想法。
+- 新增測試（`tests/test_llm_client.py`）：`test_timeout_defaults_to_120_seconds_when_env_is_unset`、`test_timeout_follows_env_when_set`、`test_invalid_timeout_env_falls_back_to_default_with_warning`、`test_config_reads_timeout_from_env_on_load`、`test_timeout_error_message_shows_configured_seconds`。
+
+### 最終驗證
+
+- `uv run pytest -q`：264 passed；`uv run ruff check .`、`uv run ruff format --check .` 全過。
