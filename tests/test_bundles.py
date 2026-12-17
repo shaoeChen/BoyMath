@@ -70,6 +70,7 @@ def _seed(
     problem_text: str = PROBLEM_TEXT,
     guide: dict | None = GUIDE,
     thinking: dict | None = THINKING,
+    figure_json: str | None = None,
 ) -> tuple[int, int, int]:
     """直接寫入一個大分類、題型與題目。"""
     category_id = db.upsert_category(conn, category_name)
@@ -86,6 +87,7 @@ def _seed(
         pattern_id=pattern_id,
         steps=STEPS,
         thinking_json=thinking_json,
+        figure_json=figure_json,
     )
     return category_id, pattern_id, problem_id
 
@@ -97,6 +99,7 @@ def _payload(
     problem_text: str = PROBLEM_TEXT,
     guide: dict | None = GUIDE,
     thinking: dict | None = THINKING,
+    figure: dict | None = None,
 ) -> dict:
     """組一個最小的合法分享包。"""
     return {
@@ -121,6 +124,7 @@ def _payload(
                                     for no, say, math, why in STEPS
                                 ],
                                 "created_at": "2026-11-25T02:00:00+00:00",
+                                **({"figure": figure} if figure is not None else {}),
                             }
                         ],
                     }
@@ -152,7 +156,7 @@ def test_export_category_is_text_only(client: TestClient):
 
     body = response.json()
     assert body["format"] == "boymath-bundle"
-    assert body["format_version"] == 1
+    assert body["format_version"] == 2
     assert body["scope"] == {"kind": "category", "name": "分數四則運算"}
     assert body["categories"][0]["name"] == "分數四則運算"
     problem = body["categories"][0]["patterns"][0]["problems"][0]
@@ -291,7 +295,7 @@ def test_import_rejects_unknown_format(client: TestClient):
 
 def test_import_rejects_newer_format_version(client: TestClient):
     payload = _payload()
-    payload["format_version"] = 2
+    payload["format_version"] = config.BUNDLE_FORMAT_VERSION + 1
 
     response = _import(client, payload)
 
@@ -422,3 +426,76 @@ def test_import_rolls_back_when_a_step_breaks_the_database(conn: sqlite3.Connect
 
     assert conn.execute("SELECT COUNT(*) FROM problem").fetchone()[0] == 0
     assert conn.execute("SELECT COUNT(*) FROM problem_type").fetchone()[0] == 0
+
+
+RECTANGLE_FIGURE = {
+    "points": [
+        {"id": "A", "x": 0, "y": 0},
+        {"id": "B", "x": 3, "y": 0},
+        {"id": "C", "x": 3, "y": 4},
+        {"id": "D", "x": 0, "y": 4},
+    ],
+    "polygons": [{"points": ["A", "B", "C", "D"], "style": "outline"}],
+    "edge_labels": [
+        {"from": "A", "to": "B", "text": "3"},
+        {"from": "B", "to": "C", "text": "4"},
+    ],
+}
+
+
+def test_bundle_keeps_problem_figure_round_trip(client: TestClient):
+    with _connect() as conn:
+        category_id, _, _ = _seed(
+            conn,
+            problem_text="如圖，長方形 ABCD 的邊長如標示，求面積。",
+            figure_json=json.dumps(RECTANGLE_FIGURE, ensure_ascii=False),
+        )
+
+    exported = client.get("/api/export", params={"category_id": category_id}).json()
+    problem = exported["categories"][0]["patterns"][0]["problems"][0]
+    assert problem["figure"] == RECTANGLE_FIGURE
+
+    response = _import(client, exported)
+    assert response.status_code == 200
+    assert response.json()["problems_added"] == 0  # 同題已存在
+
+    with _connect() as conn:
+        conn.execute("DELETE FROM problem")
+        conn.commit()
+
+    response = _import(client, exported)
+    assert response.status_code == 200
+    assert response.json()["problems_added"] == 1
+    detail = client.get("/api/categories").json()[0]
+    category = client.get(f"/api/categories/{detail['id']}").json()
+    imported = category["patterns"][0]["problems"][0]
+    assert imported["figure"] == RECTANGLE_FIGURE
+
+
+def test_bundle_without_figure_still_imports(client: TestClient):
+    payload = _payload()
+    payload["format_version"] = 1
+
+    response = _import(client, payload)
+
+    assert response.status_code == 200
+    assert response.json()["problems_added"] == 1
+    detail = client.get("/api/categories").json()[0]
+    problem = client.get(f"/api/categories/{detail['id']}").json()["patterns"][0]["problems"][0]
+    assert problem["figure"] is None
+
+
+def test_bundle_rejects_invalid_figure(client: TestClient):
+    payload = _payload(
+        figure={
+            "points": [{"id": "A", "x": 0, "y": 0}],
+            "polygons": [{"points": ["A", "B", "C"], "style": "outline"}],
+            "edge_labels": [],
+        }
+    )
+
+    response = _import(client, payload)
+
+    assert response.status_code == 400
+    assert response.json()["detail"]["reason"] == "invalid_bundle"
+    assert client.get("/api/categories").json() == []

@@ -21,3 +21,29 @@ def test_index_html_has_no_inline_event_handlers() -> None:
     finder = _InlineHandlerFinder()
     finder.feed(INDEX_HTML.read_text(encoding="utf-8"))
     assert finder.found == []
+
+
+STATIC_DIR = INDEX_HTML.parent
+
+
+def test_index_html_loads_figure_script_and_version_bumped() -> None:
+    html = INDEX_HTML.read_text(encoding="utf-8")
+
+    assert '<script src="/figure.js?v=' in html
+    assert html.index("/figure.js?") < html.index("/app.js?")
+    assert "app.js?v=20261212-1" not in html
+
+
+def test_figure_rendering_uses_theme_variables_not_hardcoded_black() -> None:
+    sources = {
+        name: (STATIC_DIR / name).read_text(encoding="utf-8") for name in ("figure.js", "app.css")
+    }
+    for name, text in sources.items():
+        lowered = text.lower()
+        assert "#000" not in lowered, name
+        assert "black" not in lowered, name
+    css = sources["app.css"]
+    assert "--figure-ink:" in css
+    assert "stroke: var(--figure-ink)" in css
+    assert "stroke: var(--figure-hatch)" in css
+    assert "fill: var(--figure-ink)" in css

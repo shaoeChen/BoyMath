@@ -2,7 +2,7 @@
 
 ## 目前狀態
 
-spec 0001（MVP）、spec 0002（類題看解題過程）、spec 0003（教學層）、spec 0004（大分類與題型兩層）、spec 0005（大分類合併）、spec 0006（刪除題目）、spec 0007（拍題流程修正與「不要這題」）、spec 0008（題庫整理）、spec 0009（回最上面）、spec 0010（各面板的 sticky 標題列）、spec 0011（區網平板使用）、spec 0012（分享包）、spec 0013（朗讀）、spec 0014（考前複習選題與出題紀錄）、spec 0015（題型收斂與題型合併）、spec 0016（拍題命名防發散）、spec 0017（次方記法顯示修正）、spec 0018（練習紀錄與驗收）、spec 0020（模型連線改走 OpenAI 相容 API）、spec 0021（考前複習多選題型與考卷列印，見 [ADR 0014](adr/0014-多題型練習組與類題歸屬.md)）、spec 0022（模型呼叫序列化，見 [ADR 0015](adr/0015-模型呼叫的併發策略.md)）、spec 0023（前端引入 eslint）、spec 0024（家長報告書，見 [ADR 0016](adr/0016-練習紀錄加重寫次數與需要協助.md)）都已完成。spec 0019（開源釋出）進行中：MIT 授權、英文 README 與 GitHub 社群檔案已就位，待收尾與 release 確認（[spec 0019](specs/0019-開源釋出.md)）。模型呼叫不再經過 Pi，改由 `app/agent/llm_client.py` 直接打 `LLM_BASE_URL`（[ADR 0013](adr/0013-模型連線改走OpenAI相容API.md)）；整個 app 共用一個 `LlmSolver`，所有模型呼叫經同一個 semaphore，同一時間最多 `LLM_MAX_CONCURRENT_CALLS`（預設 1）支（[ADR 0015](adr/0015-模型呼叫的併發策略.md)）。題型卡掛在「題型 pattern」，不是掛在「大分類 category」；解題輸出仍含題目思考與每拍為什麼，`math` 分數一律用 `\dfrac`。
+spec 0001（MVP）、spec 0002（類題看解題過程）、spec 0003（教學層）、spec 0004（大分類與題型兩層）、spec 0005（大分類合併）、spec 0006（刪除題目）、spec 0007（拍題流程修正與「不要這題」）、spec 0008（題庫整理）、spec 0009（回最上面）、spec 0010（各面板的 sticky 標題列）、spec 0011（區網平板使用）、spec 0012（分享包）、spec 0013（朗讀）、spec 0014（考前複習選題與出題紀錄）、spec 0015（題型收斂與題型合併）、spec 0016（拍題命名防發散）、spec 0017（次方記法顯示修正）、spec 0018（練習紀錄與驗收）、spec 0020（模型連線改走 OpenAI 相容 API）、spec 0021（考前複習多選題型與考卷列印，見 [ADR 0014](adr/0014-多題型練習組與類題歸屬.md)）、spec 0022（模型呼叫序列化，見 [ADR 0015](adr/0015-模型呼叫的併發策略.md)）、spec 0023（前端引入 eslint）、spec 0024（家長報告書，見 [ADR 0016](adr/0016-練習紀錄加重寫次數與需要協助.md)）、spec 0025（幾何題配圖，見 [ADR 0017](adr/0017-題目配圖資料與前端渲染.md)）都已完成。spec 0019（開源釋出）進行中：MIT 授權、英文 README 與 GitHub 社群檔案已就位，待收尾與 release 確認（[spec 0019](specs/0019-開源釋出.md)）。模型呼叫不再經過 Pi，改由 `app/agent/llm_client.py` 直接打 `LLM_BASE_URL`（[ADR 0013](adr/0013-模型連線改走OpenAI相容API.md)）；整個 app 共用一個 `LlmSolver`，所有模型呼叫經同一個 semaphore，同一時間最多 `LLM_MAX_CONCURRENT_CALLS`（預設 1）支（[ADR 0015](adr/0015-模型呼叫的併發策略.md)）。題型卡掛在「題型 pattern」，不是掛在「大分類 category」；解題輸出仍含題目思考與每拍為什麼，`math` 分數一律用 `\dfrac`。
 
 朗讀（TTS）走後端代理：TTS 服務（Docker 的 Kokoro）只綁 `127.0.0.1`，瀏覽器一律打 `POST /api/speech`，由 `app/speech.py` 轉過去；`.env` 沒設 `TTS_BASE_URL` 時「聽」與「全部念」不顯示，見 [spec 0013](specs/0013-朗讀.md)。
 
@@ -43,6 +43,7 @@ BoyMath/
 │   ├── bundle.py             # 分享包：序列化、解析與匯入資料轉換
 │   ├── speech.py             # 朗讀（TTS）客戶端：代理呼叫、健康檢查與記憶體快取
 │   ├── report.py             # 家長報告：週界、報告事實、禁用詞與週報檢查
+│   ├── figure.py             # 題目配圖：shoelace 面積、edge_labels 周長、sympy 答案比對
 │   ├── agent/
 │   │   ├── errors.py         # solver 的例外型別
 │   │   ├── service.py        # Solver 介面、FakeSolver、LlmSolver（全域序列化模型呼叫）
@@ -60,6 +61,7 @@ BoyMath/
 │   └── static/
 │       ├── index.html        # 前端版面（主題 tabs＋多選題型卡片＋「全選本類」＋固定動作列＋專用列印容器 #printSheet）
 │       ├── app.js            # 前端邏輯（含防暴雷揭示、練習紀錄與 HTML 列印考卷）
+│       ├── figure.js         # 題目配圖渲染：inline SVG、主題色變數、直角記號與 hatch pattern
 │       └── app.css           # 設計 token、面板、複習／命名卡樣式、@media print 雙欄考卷與 reduced-motion
 ├── tests/                    # pytest
 ├── data/                     # 執行時產生，不進版控
@@ -72,7 +74,8 @@ BoyMath/
     ├── frontend_lint.py      # 跑前端 eslint（需先 npm ci）
     ├── sample.png            # 測試用圖片
     ├── spec0014/             # 複習選題、命名卡與合併後驗收（Playwright＋FakeSolver）
-    └── spec0024/             # 家長標記與家長報告（搭配 serve_0024.py）
+    ├── spec0024/             # 家長標記與家長報告（搭配 serve_0024.py）
+    └── spec0025/             # 幾何題配圖（搭配 serve_0025.py）
 ```
 
 ## 執行流程

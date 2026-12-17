@@ -611,6 +611,30 @@ uff format --check . 全過。
 
 - `uv run pytest -q`：264 passed；`uv run ruff check .`、`uv run ruff format --check .` 全過。
 
+## spec 0025：幾何題配圖
+
+- 完成日期：2026-12-17
+- 來源：[spec 0025：幾何題配圖](specs/0025-幾何題配圖.md)（10 個工作項目全部完成；源自 `IDEAS.md`「自動圖解」的幾何題部分）
+- 相關決策：[ADR 0017：題目配圖資料與前端渲染](adr/0017-題目配圖資料與前端渲染.md)
+
+### 內容摘要
+
+- owner 2026-12-17 核准 Q1–Q6 全部照草案建議：含 `x` 無法重算就標記跳過不退回、陰影面積取 hatch 合計、新增 `sympy>=1.13`、分享包帶 figure 並升版相容、拍題本輪不產 figure、`figure.js` 獨立檔。程式只驗「圖、題目、答案三方數字一致」的機械部分，讀不懂題目不得退回。
+- `app/schema.py`：`FigurePoint`／`FigurePolygon`／`FigureEdgeLabel`／`Figure`（頂點 id 單一英文字母、id 不重複、引用一致的驗證），`PracticeItem.figure` 選填。
+- `app/db.py`：`practice_item.figure_json`、`problem.figure_json`（`_add_column_if_missing` migration，舊資料 NULL）；存取函式讀寫 figure JSON。
+- `app/agent/prompts.py`：`practice_prompt` 新增 figure 格式與規則（不需圖就省略、不用 SVG、不得標直角）；`FakeSolver` 範例題改為長方形 ABCD（3×4，面積 12）。
+- `app/figure.py`：shoelace 面積、外框周長（有 `edge_labels` 用 sympy 運算式，沒有才用兩點距離）、直角偵測輔助、`verify_practice_item` 回 ok／mismatch（帶差異訊息）／unverifiable；含變數面積、讀不出重算對象一律 not verifiable 跳過。
+- `app/agent/service.py`：`_parse_items` 接入圖形驗證，mismatch 走既有 `retry_message` 重試一次，兩次不符丟 `SolverError`；`verification_notes` 寫進 `agent_call` 的文字摘要。
+- `app/static/figure.js`：`renderFigure` 以 `createElementNS` 畫 inline SVG（`role="img"`、`aria-label="幾何圖形"`），主題色全走 CSS 變數（`--figure-ink`／`--figure-fill`／`--figure-hatch`／`--figure-bg`），直角記號依水平／垂直自動偵測，hatch `<pattern>` id 每張圖唯一，頂點字母 `<text>`，邊標籤走 `renderRichText`、沿邊中垂線往外放且留白避免撞端點字母。
+- 類題卡、練習紀錄與題庫題目卡顯示圖；列印考卷 `renderPrintQuestionPage` 加圖，`@media print` 覆寫圖色為白底深墨、`break-inside: avoid`。
+- `app/bundle.py`：`_problem_entry` 有 figure 才寫（`by_alias=True` 讓 `from` 欄位正確），`format_version` 升為 2，舊包（version 1）照常匯入，非法 figure 拒絕。
+- `docs`：ADR 0017、GLOSSARY 三個詞條（題目配圖 figure、邊標籤 edge_label、直角記號 right_angle_mark）、IDEAS 該想法已移除、STRUCTURE／CHANGELOG 同步。
+
+### 最終驗證
+
+- `uv run pytest -q`：347 passed；`uv run ruff check .`、`uv run ruff format --check .`、`npm run lint` 全過。
+- `verify/spec0025/flow.py`（搭配 `verify/spec0025/serve_0025.py`、FakeSolver）1440／390 px：L 形階梯與斜線陰影長方形顯示圖、直角記號自動出現、hatch pattern id 不撞號、邊標籤 `x+3`／`3x-5` 可讀、純文字題沒有圖；練習紀錄與列印考卷都有圖且不溢出；console 無 error、無橫向溢出。
+
 ## spec 0024：家長報告書
 
 - 完成日期：2026-12-12

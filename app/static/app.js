@@ -564,6 +564,11 @@ async function submitImage(blob) {
     state.questionRevealed = 0;
     renderRichText(qs('#problemText'), problem.problem_text);
     renderMath(problem.final_answer, qs('#answerText'));
+    if (problem.figure) {
+      const holder = el('div', 'problem-figure');
+      renderFigureInto(holder, problem.figure);
+      qs('#problemText').after(holder);
+    }
     qs('#loading').classList.add('hidden');
     qs('#solution').classList.remove('hidden');
     resetSaveButton();
@@ -1348,6 +1353,12 @@ async function loadLibrary() {
   });
 }
 
+function renderFigureInto(container, figure) {
+  if (!figure || !window.renderFigure) return;
+  const svg = window.renderFigure(figure);
+  if (svg) container.appendChild(svg);
+}
+
 function renderProblemCard(problem, options = {}) {
   const card = el('article', 'bg-card rounded-2xl border border-line p-5 mb-3');
   const head = el('div', 'flex items-start justify-between gap-3');
@@ -1362,6 +1373,7 @@ function renderProblemCard(problem, options = {}) {
     head.appendChild(remove);
   }
   card.appendChild(head);
+  if (problem.figure) renderFigureInto(card, problem.figure);
   if (options.onRetype) {
     const box = el('details', 'mb-2');
     box.appendChild(
@@ -2187,6 +2199,11 @@ function renderPrintQuestionPage(set, chunk, pageIndex, totalPages) {
       box.appendChild(
         renderRichText(el('p', 'print-item-problem'), `${itemNo}. ${item.problem_text}`),
       );
+      if (item.figure) {
+        const figureBox = el('div', 'print-item-figure');
+        renderFigureInto(figureBox, item.figure);
+        box.appendChild(figureBox);
+      }
       const workspace = el('div', 'print-workspace');
       workspace.appendChild(el('span', '', '答：＿＿＿＿＿＿＿＿'));
       box.appendChild(workspace);
@@ -2608,6 +2625,11 @@ function renderPracticeLogItem(set, item, onAcceptChange) {
   card.appendChild(
     renderRichText(el('p', 'practice-log-item-problem'), `${item.item_no}. ${item.problem_text}`),
   );
+  if (item.figure) {
+    const figureBox = el('div', 'practice-log-item-figure');
+    renderFigureInto(figureBox, item.figure);
+    card.appendChild(figureBox);
+  }
   if (item.tip) {
     card.appendChild(
       renderRichText(el('p', 'practice-log-item-tip'), `提示：${item.tip}`),
@@ -2718,6 +2740,11 @@ function renderPracticeItem(out, set, item) {
   card.appendChild(
     renderRichText(el('p', 'font-medium'), `${item.no}. ${item.problem_text}`),
   );
+  if (item.figure) {
+    const figureBox = el('div', 'practice-item-figure');
+    renderFigureInto(figureBox, item.figure);
+    card.appendChild(figureBox);
+  }
   if (item.tip) {
     card.appendChild(renderRichText(el('p', 'text-sm text-muted mt-2'), `提示：${item.tip}`));
   }

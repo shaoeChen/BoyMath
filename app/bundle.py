@@ -13,7 +13,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from app import config, db
-from app.schema import Bundle, parse_pattern_guide, parse_thinking
+from app.schema import Bundle, parse_figure, parse_pattern_guide, parse_thinking
 
 
 class BundleError(Exception):
@@ -40,6 +40,8 @@ def build_bundle(
         scope = {"kind": "category", "name": category["name"]}
         groups = [(category["name"], db.list_patterns_by_category(conn, category_id))]
     else:
+        if pattern_id is None:
+            return None
         pattern = db.get_pattern(conn, pattern_id)
         if pattern is None:
             return None
@@ -76,12 +78,13 @@ def _pattern_entry(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]
 
 
 def _problem_entry(conn: sqlite3.Connection, problem: sqlite3.Row) -> dict[str, Any]:
-    """組一道題目；壞掉的思考層當成沒有。"""
+    """組一道題目；壞掉的思考層與圖形當成沒有。"""
     key_move, questions = parse_thinking(problem["thinking_json"])
     thinking = None
     if key_move is not None:
         thinking = {"key_move": key_move, "questions": [q.model_dump() for q in questions]}
-    return {
+    figure = parse_figure(problem["figure_json"])
+    entry: dict[str, Any] = {
         "problem_text": problem["problem_text"],
         "answer": problem["answer"],
         "thinking": thinking,
@@ -91,6 +94,9 @@ def _problem_entry(conn: sqlite3.Connection, problem: sqlite3.Row) -> dict[str, 
         ],
         "created_at": problem["created_at"],
     }
+    if figure is not None:
+        entry["figure"] = figure.model_dump(by_alias=True)
+    return entry
 
 
 def parse_bundle(raw: bytes) -> Bundle:
@@ -138,6 +144,9 @@ def to_import_payload(package: Bundle) -> list[dict[str, Any]]:
                             "answer": problem.answer,
                             "thinking_json": (
                                 problem.thinking.model_dump_json() if problem.thinking else None
+                            ),
+                            "figure_json": (
+                                problem.figure.model_dump_json() if problem.figure else None
                             ),
                             "created_at": _created_at(problem.created_at, now),
                             "steps": [(s.no, s.say, s.math, s.why) for s in problem.steps],

@@ -17,6 +17,7 @@ from app.schema import (
     SetProblemPatternRequest,
     Step,
     Thinking,
+    parse_figure,
     parse_pattern_guide,
     parse_thinking,
 )
@@ -175,4 +176,5 @@ def set_problem_pattern(
             Step(no=step["step_no"], say=step["say"], why=step["why"], math=step["math"])
             for step in steps
         ],
+        figure=parse_figure(updated["figure_json"]),
     )

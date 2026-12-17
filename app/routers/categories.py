@@ -18,6 +18,7 @@ from app.schema import (
     ProblemDetail,
     RenameCategoryRequest,
     Step,
+    parse_figure,
     parse_pattern_guide,
     parse_thinking,
 )
@@ -95,6 +96,7 @@ def get_category(conn: DbConn, category_id: int) -> CategoryDetail:
                         )
                         for step in db.get_steps(conn, problem["id"])
                     ],
+                    figure=parse_figure(problem["figure_json"]),
                 )
             )
         patterns.append(

@@ -91,7 +91,14 @@ def practice_prompt(pattern_name: str, count: int) -> str:
 只回傳一個 JSON 物件，不要 markdown 框、不要任何其他文字。格式：
 {{
   "items": [
-    {{"no": 1, "problem_text": "題目", "tip": "一句提示", "answer": "答案"}}
+    {{"no": 1, "problem_text": "題目", "tip": "一句提示", "answer": "答案",
+     "figure": {{
+       "points": [{{"id": "A", "x": 0, "y": 0}}, {{"id": "B", "x": 3, "y": 0}},
+                  {{"id": "C", "x": 3, "y": 4}}, {{"id": "D", "x": 0, "y": 4}}],
+       "polygons": [{{"points": ["A", "B", "C", "D"], "style": "outline"}}],
+       "edge_labels": [{{"from": "A", "to": "B", "text": "3"}},
+                        {{"from": "B", "to": "C", "text": "4"}}]
+     }}}}
   ]
 }}
 
@@ -100,6 +107,16 @@ def practice_prompt(pattern_name: str, count: int) -> str:
 - problem_text 要完整、可以自己算，不要出現「如上題」這種依賴前一題的寫法。
 - tip 給一句提示就好，不要直接寫出解法。
 - answer 簡短，數字或式子都可以。
+- 題目需要圖（幾何、圖表）時才輸出 figure；不需要圖的題整欄省略或填 null，文字題照舊。
+- figure 欄位限定 points、polygons、edge_labels；座標是相對比例，數字精確度不重要，
+  圖只示意。points 的 id 是單一英文字母，x 向右、y 向下為正。
+- polygons 每項至少 3 個頂點，style 只能是 outline、fill、hatch。
+  外框與要陰影的區域都要涵蓋；陰影區域用 hatch。
+- edge_labels[].text 是畫面上的標示字串，必須與題目文字和答案使用的數字／代數式完全一致；
+  from／to 必須是 points 裡有的頂點。
+- 不要輸出 SVG、HTML、顏色或樣式。
+- problem_text 要提到圖上的頂點字母或標示，讓沒有圖時也看得出題目在問什麼，
+  但不要重複描述全部圖形。
 - JSON 以外一個字都不多寫。"""
 
 

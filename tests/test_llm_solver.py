@@ -462,3 +462,70 @@ async def test_parent_report_goes_through_shared_semaphore():
 
     assert runner.calls == 4
     assert runner.peak == 1
+
+
+GEOMETRY_PRACTICE = {
+    "items": [
+        {
+            "no": 1,
+            "problem_text": "如圖，長方形 ABCD 的邊長如標示，求長方形 ABCD 的面積。",
+            "tip": "長方形面積是長乘寬",
+            "answer": "12",
+            "figure": {
+                "points": [
+                    {"id": "A", "x": 0, "y": 0},
+                    {"id": "B", "x": 3, "y": 0},
+                    {"id": "C", "x": 3, "y": 4},
+                    {"id": "D", "x": 0, "y": 4},
+                ],
+                "polygons": [{"points": ["A", "B", "C", "D"], "style": "outline"}],
+                "edge_labels": [
+                    {"from": "A", "to": "B", "text": "3"},
+                    {"from": "B", "to": "C", "text": "4"},
+                ],
+            },
+        }
+    ]
+}
+
+WRONG_AREA_PRACTICE = {"items": [dict(GEOMETRY_PRACTICE["items"][0], answer="10")]}
+
+
+async def test_practice_retries_when_answer_disagrees_with_figure():
+    runner = FakeRunner(
+        json.dumps(WRONG_AREA_PRACTICE),
+        json.dumps(GEOMETRY_PRACTICE),
+    )
+
+    items = await LlmSolver(runner).generate_practice("長方形面積", 1)
+
+    assert items[0].answer == "12"
+    assert items[0].figure is not None
+    assert "第 1 題無法驗證" not in runner.calls[1][0]
+    assert "不一致" in runner.calls[1][0]
+    assert len(runner.calls) == 2
+
+
+async def test_practice_rejects_figure_mismatch_twice():
+    runner = FakeRunner(
+        json.dumps(WRONG_AREA_PRACTICE),
+        json.dumps(WRONG_AREA_PRACTICE),
+    )
+
+    with pytest.raises(SolverError):
+        await LlmSolver(runner).generate_practice("長方形面積", 1)
+
+
+async def test_practice_accepts_items_without_figure_unchanged():
+    items = await LlmSolver(FakeRunner(json.dumps(PRACTICE))).generate_practice("最大公因數", 2)
+
+    assert [item.figure for item in items] == [None, None]
+
+
+def test_practice_prompt_contains_figure_rules():
+    text = prompts.practice_prompt("最大公因數", 2)
+
+    assert "figure" in text
+    assert "edge_labels" in text
+    assert "outline" in text and "hatch" in text
+    assert "不要輸出 SVG" in text
