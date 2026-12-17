@@ -16,7 +16,7 @@ A self-hosted math tutor for middle school students. Take a photo of a problem a
 - **Practice log with parent sign-off** — a parent checks the paper and taps OK; the app records *accepted*, never the child's answers. The parent can also tap "redo" or "needed help" on an item.
 - **Weekly parent report** — on demand, the model turns the week's practice log into a short, neutral summary: what was learned, where to practise a bit more, next steps, and pattern coverage. No scores, rankings or comparisons.
 - **Read aloud (optional)** — per-beat "listen" and "read all" through a local OpenAI-compatible TTS service.
-- **Share bundles** — export a category or pattern as a text-only `.json` bundle; importing merges by name and skips duplicate problem text.
+- **Share bundles** — export a category, a pattern, or a generated practice set as a text-only `.json` bundle (figures and hints included); importing merges by name and skips duplicate problem text.
 
 ## Requirements
 
@@ -140,7 +140,7 @@ Every solution beat has a "listen" button and the step list has "read all". Audi
 4. **Save the pattern** — the model guesses a category and a pattern; both are editable, and near-duplicate names are folded into existing ones. New categories can be created inline.
 5. **Organize** — rename or merge categories, move a pattern (with its problems and cards) to another category, delete a problem (its steps and photo go too).
 6. **Exam prep** — pick a topic bucket, choose a pattern (or search across topics), see generation history, generate similar problems, solve on paper, reveal the solution.
-7. **Share** — export a `.json` bundle (text only, no photos); the receiver imports it and same-named categories/patterns merge, duplicate problem text is skipped.
+7. **Share** — export a `.json` bundle from a category, a pattern, or a practice set result/log (text only, no photos; figures and hints included); the receiver imports it and same-named categories/patterns merge, duplicate problem text is skipped.
 
 ## Verify the install
 
