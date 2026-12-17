@@ -10,7 +10,7 @@ import sqlite3
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from app import config
 
@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS problem (
   type_id      INTEGER NOT NULL REFERENCES problem_type(id),
   pattern_id   INTEGER REFERENCES pattern(id),
   thinking_json TEXT,
+  figure_json  TEXT,
   created_at   TEXT NOT NULL
 );
 
@@ -72,6 +73,7 @@ CREATE TABLE IF NOT EXISTS practice_item (
   pattern_id      INTEGER REFERENCES pattern(id),
   redo_count      INTEGER NOT NULL DEFAULT 0,
   assisted        INTEGER NOT NULL DEFAULT 0,
+  figure_json     TEXT,
   UNIQUE (practice_set_id, item_no)
 );
 
@@ -236,12 +238,14 @@ def init_db(conn: sqlite3.Connection) -> None:
     _add_column_if_missing(conn, "problem_type", "guide_json", "TEXT")
     _add_column_if_missing(conn, "problem", "pattern_id", "INTEGER REFERENCES pattern(id)")
     _add_column_if_missing(conn, "problem", "thinking_json", "TEXT")
+    _add_column_if_missing(conn, "problem", "figure_json", "TEXT")
     _add_column_if_missing(conn, "solution_step", "why", "TEXT")
     _add_column_if_missing(conn, "practice_set", "pattern_id", "INTEGER REFERENCES pattern(id)")
     _add_column_if_missing(conn, "practice_item", "accepted_at", "TEXT")
     _add_column_if_missing(conn, "practice_item", "pattern_id", "INTEGER REFERENCES pattern(id)")
     _add_column_if_missing(conn, "practice_item", "redo_count", "INTEGER NOT NULL DEFAULT 0")
     _add_column_if_missing(conn, "practice_item", "assisted", "INTEGER NOT NULL DEFAULT 0")
+    _add_column_if_missing(conn, "practice_item", "figure_json", "TEXT")
     _rebuild_practice_set_if_needed(conn)
     _backfill_patterns(conn)
     conn.commit()
@@ -655,13 +659,23 @@ def create_problem(
     pattern_id: int,
     steps: Sequence[tuple[int, str, str | None, str | None]],
     thinking_json: str | None = None,
+    figure_json: str | None = None,
 ) -> int:
     """寫入一道題目、它的思考層與解題步驟，回傳題目 id。"""
     now = utc_now()
     cursor = conn.execute(
         "INSERT INTO problem (image_path, problem_text, answer, type_id, pattern_id,"
-        " thinking_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (image_path, problem_text, answer, category_id, pattern_id, thinking_json, now),
+        " thinking_json, figure_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            image_path,
+            problem_text,
+            answer,
+            category_id,
+            pattern_id,
+            thinking_json,
+            figure_json,
+            now,
+        ),
     )
     problem_id = int(cursor.lastrowid or 0)
     _insert_steps(conn, problem_id, steps)
@@ -733,8 +747,8 @@ def import_bundle(
                         continue
                     cursor = conn.execute(
                         "INSERT INTO problem (image_path, problem_text, answer, type_id,"
-                        " pattern_id, thinking_json, created_at)"
-                        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        " pattern_id, thinking_json, figure_json, created_at)"
+                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                         (
                             config.NO_IMAGE,
                             problem["problem_text"],
@@ -742,6 +756,7 @@ def import_bundle(
                             category_id,
                             pattern_id,
                             problem["thinking_json"],
+                            problem.get("figure_json"),
                             problem["created_at"],
                         ),
                     )
@@ -759,7 +774,8 @@ def get_problem(conn: sqlite3.Connection, problem_id: int) -> sqlite3.Row | None
     """取得單一題目（含大分類、題型名稱與思考層）。"""
     return conn.execute(
         "SELECT p.id, p.image_path, p.problem_text, p.answer, p.type_id, p.pattern_id,"
-        " p.thinking_json, p.created_at, c.name AS category_name, pat.name AS pattern_name"
+        " p.thinking_json, p.figure_json, p.created_at, c.name AS category_name,"
+        " pat.name AS pattern_name"
         " FROM problem AS p"
         " JOIN problem_type AS c ON c.id = p.type_id"
         " LEFT JOIN pattern AS pat ON pat.id = p.pattern_id"
@@ -794,7 +810,7 @@ def delete_problem(conn: sqlite3.Connection, problem_id: int) -> str | None:
 def list_problems_by_pattern(conn: sqlite3.Connection, pattern_id: int) -> list[sqlite3.Row]:
     """列出某個題型底下的題目。"""
     return conn.execute(
-        "SELECT id, problem_text, answer, thinking_json, created_at FROM problem"
+        "SELECT id, problem_text, answer, thinking_json, figure_json, created_at FROM problem"
         " WHERE pattern_id = ? ORDER BY created_at DESC",
         (pattern_id,),
     ).fetchall()
@@ -820,17 +836,20 @@ def set_problem_pattern(
 
 
 PracticeItemInput = (
-    tuple[int, str, str | None, str | None] | tuple[int, str, str | None, str | None, int | None]
+    tuple[int, str, str | None, str | None]
+    | tuple[int, str, str | None, str | None, int | None]
+    | tuple[int, str, str | None, str | None, int | None, str | None]
 )
 
 
 def _normalize_practice_item(
     item: PracticeItemInput, default_pattern_id: int | None
-) -> tuple[int, str, str | None, str | None, int | None]:
-    """把 4 欄或 5 欄的類題補成 5 欄；沒有指定歸屬時用練習組的題型。"""
+) -> tuple[int, str, str | None, str | None, int | None, str | None]:
+    """把 4～6 欄的類題補成 6 欄；沒有指定歸屬時用練習組的題型。"""
     no, text, tip, answer, *rest = item
-    pattern_id = rest[0] if rest else default_pattern_id
-    return no, text, tip, answer, pattern_id
+    pattern_id = cast(int | None, rest[0]) if rest else default_pattern_id
+    figure_json = cast(str | None, rest[1]) if len(rest) > 1 else None
+    return no, text, tip, answer, pattern_id, figure_json
 
 
 def create_practice_set(
@@ -853,7 +872,7 @@ def create_practice_set(
     set_id = int(cursor.lastrowid or 0)
     conn.executemany(
         "INSERT INTO practice_item (practice_set_id, item_no, problem_text, tip, answer,"
-        " pattern_id) VALUES (?, ?, ?, ?, ?, ?)",
+        " pattern_id, figure_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
         [(set_id, *_normalize_practice_item(item, pattern_id)) for item in items],
     )
     conn.commit()
@@ -871,7 +890,7 @@ def list_practice_items(conn: sqlite3.Connection, set_id: int) -> list[sqlite3.R
     """取得練習組底下的類題（含歸屬題型），依序號排序。"""
     return conn.execute(
         "SELECT pi.item_no, pi.problem_text, pi.tip, pi.answer, pi.pattern_id,"
-        " pat.name AS pattern_name, c.name AS category_name"
+        " pi.figure_json, pat.name AS pattern_name, c.name AS category_name"
         " FROM practice_item AS pi"
         " LEFT JOIN pattern AS pat ON pat.id = pi.pattern_id"
         " LEFT JOIN problem_type AS c ON c.id = pat.category_id"
@@ -911,8 +930,9 @@ def list_practice_items_for_sets(
     placeholders = ",".join("?" for _ in set_ids)
     return conn.execute(
         "SELECT pi.practice_set_id, pi.item_no, pi.problem_text, pi.tip, pi.answer,"
-        " pi.accepted_at, pi.redo_count, pi.assisted, pi.pattern_id, pat.name AS pattern_name,"
-        " pat.guide_json AS pattern_guide_json, c.name AS category_name"
+        " pi.accepted_at, pi.redo_count, pi.assisted, pi.pattern_id, pi.figure_json,"
+        " pat.name AS pattern_name, pat.guide_json AS pattern_guide_json,"
+        " c.name AS category_name"
         " FROM practice_item AS pi"
         " LEFT JOIN pattern AS pat ON pat.id = pi.pattern_id"
         " LEFT JOIN problem_type AS c ON c.id = pat.category_id"

@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from app.schema import PatternGuide
+
 
 def solve_prompt(known: Sequence[tuple[str, Sequence[str]]]) -> str:
     """拍題的解題 prompt；`known` 是題庫既有的 (大分類名稱, 題型名稱清單)。
@@ -80,26 +82,80 @@ def solve_prompt(known: Sequence[tuple[str, Sequence[str]]]) -> str:
 - JSON 以外一個字都不多寫。"""
 
 
-def practice_prompt(pattern_name: str, count: int) -> str:
-    """產生「依題型出類題」的 prompt。"""
+def practice_prompt(
+    pattern_name: str,
+    count: int,
+    guide: PatternGuide | None = None,
+    examples: Sequence[tuple[str, str]] = (),
+) -> str:
+    """產生「依題型出類題」的 prompt；有題型卡與原始範例題目時一併注入。"""
     header = (
         f"你是一位國中數學老師。出 {count} 題「{pattern_name}」的類題給國中生練，"
         "難度跟段考差不多，不要跟課本原題重複。"
     )
+    example_section = ""
+    example_rule = ""
+    if examples:
+        lines = [f"- 題目：{problem_text}\n  答案：{answer}" for problem_text, answer in examples]
+        example_section = (
+            f"這個題型的原始範例題目（{len(examples)} 題）：\n" + "\n".join(lines) + "\n\n"
+        )
+        example_rule = (
+            "- 類題必須沿用上面原始範例題目的題型結構、問法與答案形式："
+            "範例把部分邊長當成未知數 x、要求「以含 x 的式子表示」時，"
+            "類題也必須有未知數 x，答案也要是含 x 的式子，不得退化成純數字計算題；"
+            "其他範例的問法與答案形式也照同樣方式沿用。換一組數字，不要照抄範例。\n"
+        )
+    guide_section = ""
+    guide_rule = ""
+    if guide is not None:
+        moves = "、".join(guide.moves)
+        pitfalls = "、".join(guide.pitfalls)
+        guide_section = (
+            "這個題型的題型卡：\n"
+            f"- 看到什麼特徵：{guide.recognize}\n"
+            f"- 思考動作：{moves}\n"
+            f"- 工具：{guide.tool}\n"
+            f"- 易錯點：{pitfalls}\n"
+            f"- 驗算：{guide.check}\n\n"
+        )
+        guide_rule = "- 類題要符合上面題型卡的特徵與解法，讓學生用卡上的思考動作就能解出來。\n"
     return f"""{header}
 
-只回傳一個 JSON 物件，不要 markdown 框、不要任何其他文字。格式：
+{example_section}{guide_section}只回傳一個 JSON 物件，不要 markdown 框、不要任何其他文字。格式：
 {{
   "items": [
-    {{"no": 1, "problem_text": "題目", "tip": "一句提示", "answer": "答案"}}
+    {{"no": 1, "problem_text": "題目", "tip": "一句提示", "answer": "答案",
+     "figure": {{
+       "points": [{{"id": "A", "x": 0, "y": 0}}, {{"id": "B", "x": 3, "y": 0}},
+                  {{"id": "C", "x": 3, "y": 4}}, {{"id": "D", "x": 0, "y": 4}}],
+       "polygons": [{{"points": ["A", "B", "C", "D"], "style": "outline"}}],
+       "edge_labels": [{{"from": "A", "to": "B", "text": "3"}},
+                        {{"from": "B", "to": "C", "text": "4"}}]
+     }}}}
   ]
 }}
 
 規則：
-- 正好 {count} 題，no 從 1 開始連續遞增。
+{example_rule}{guide_rule}- 正好 {count} 題，no 從 1 開始連續遞增。
 - problem_text 要完整、可以自己算，不要出現「如上題」這種依賴前一題的寫法。
 - tip 給一句提示就好，不要直接寫出解法。
 - answer 簡短，數字或式子都可以。
+- 題目需要圖（幾何、圖表）時才輸出 figure；不需要圖的題整欄省略或填 null，文字題照舊。
+- figure 欄位限定 points、polygons、edge_labels；座標是相對比例，同一張圖的所有已知數字
+  共用同一個比例尺，數字精確度不重要，但座標長度比例要與標籤數字一致。
+  points 的 id 是單一英文字母，x 向右、y 向下為正。
+- 長方形對邊在圖上的座標長度要相等；標籤是已知數字的邊段，座標長度與數字要成同一比例尺
+  （例：標 4 的線段與標 10 的線段，座標長度比應為 4:10）。
+- 未知（含 x）的邊或未標的邊可任取合理長度，但不能和其他已知數字矛盾
+  （例如已知 AE=4、BC=10 時，AE 的座標長度要符合同一比例尺，不可隨意畫）。
+- polygons 每項至少 3 個頂點，style 只能是 outline、fill、hatch。
+  外框與要陰影的區域都要涵蓋；陰影區域用 hatch。
+- edge_labels[].text 是畫面上的標示字串，必須與題目文字和答案使用的數字／代數式完全一致；
+  from／to 必須是 points 裡有的頂點。
+- 不要輸出 SVG、HTML、顏色或樣式。
+- problem_text 要提到圖上的頂點字母或標示，讓沒有圖時也看得出題目在問什麼，
+  但不要重複描述全部圖形。
 - JSON 以外一個字都不多寫。"""
 
 

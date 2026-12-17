@@ -4,7 +4,14 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from app import config
 
@@ -108,6 +115,63 @@ class PracticeSolution(BaseModel):
         return self
 
 
+class FigurePoint(BaseModel):
+    """題目配圖的一個頂點：單一英文字母與相對座標（x 向右、y 向下）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^[A-Za-z]$")
+    x: float
+    y: float
+
+
+class FigurePolygon(BaseModel):
+    """題目配圖的一個多邊形：依序的頂點 id 與樣式（outline／fill／hatch）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    points: list[str] = Field(min_length=3)
+    style: Literal["outline", "fill", "hatch"]
+
+
+class FigureEdgeLabel(BaseModel):
+    """題目配圖的邊標籤：標在 from→to 這條邊旁的數字或代數式文字。"""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    from_id: str = Field(alias="from")
+    to: str
+    text: str = Field(min_length=1, max_length=config.FIGURE_EDGE_LABEL_MAX_CHARS)
+
+
+class Figure(BaseModel):
+    """題目配圖的結構化資料；模型只給這份，不畫 SVG。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    points: list[FigurePoint] = Field(min_length=2)
+    polygons: list[FigurePolygon] = Field(min_length=1)
+    edge_labels: list[FigureEdgeLabel] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def references_are_consistent(self) -> Figure:
+        """要求頂點 id 不重複，多邊形與邊標籤引用到的都是既有頂點。"""
+        point_ids = [point.id for point in self.points]
+        duplicates = sorted({pid for pid in point_ids if point_ids.count(pid) > 1})
+        if duplicates:
+            raise ValueError(f"頂點 id 重複：{duplicates}")
+        known = set(point_ids)
+        for index, polygon in enumerate(self.polygons):
+            unknown = [pid for pid in polygon.points if pid not in known]
+            if unknown:
+                raise ValueError(f"第 {index + 1} 個多邊形引用了不存在的頂點：{unknown}")
+        for index, label in enumerate(self.edge_labels):
+            unknown = [pid for pid in (label.from_id, label.to) if pid not in known]
+            if unknown:
+                raise ValueError(f"第 {index + 1} 個邊標籤引用了不存在的頂點：{unknown}")
+        return self
+
+
 class PracticeItem(BaseModel):
     """一道類題。"""
 
@@ -115,6 +179,7 @@ class PracticeItem(BaseModel):
     problem_text: str = Field(min_length=1)
     tip: str | None = None
     answer: str = Field(min_length=1)
+    figure: Figure | None = None
     pattern_id: int | None = None
     pattern_name: str | None = None
     category_name: str | None = None
@@ -154,6 +219,7 @@ class ProblemResponse(BaseModel):
     questions: list[Question] = Field(default_factory=list)
     pattern_guide: PatternGuide | None = None
     steps: list[Step]
+    figure: Figure | None = None
 
     @field_validator("final_answer")
     @classmethod
@@ -211,6 +277,7 @@ class ProblemDetail(BaseModel):
     key_move: str | None = None
     questions: list[Question] = Field(default_factory=list)
     steps: list[Step]
+    figure: Figure | None = None
 
     @field_validator("answer")
     @classmethod
@@ -338,6 +405,7 @@ class PracticeLogItem(BaseModel):
     pattern_id: int | None = None
     pattern_name: str | None = None
     category_name: str | None = None
+    figure: Figure | None = None
 
 
 class PracticeLogSet(BaseModel):
@@ -496,6 +564,7 @@ class BundleProblem(BaseModel):
     thinking: Thinking | None = None
     steps: list[Step] = Field(min_length=1)
     created_at: str | None = None
+    figure: Figure | None = None
 
     @field_validator("answer")
     @classmethod
@@ -579,5 +648,15 @@ def parse_pattern_guide(raw: str | None) -> PatternGuide | None:
         return None
     try:
         return PatternGuide.model_validate_json(raw)
+    except ValidationError:
+        return None
+
+
+def parse_figure(raw: str | None) -> Figure | None:
+    """解析資料庫的 figure_json；壞掉或舊資料（NULL）就當成沒有圖。"""
+    if not raw:
+        return None
+    try:
+        return Figure.model_validate_json(raw)
     except ValidationError:
         return None

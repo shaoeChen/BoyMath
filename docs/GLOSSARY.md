@@ -247,6 +247,30 @@ agent 依某個題型生成、供考前練習的相似題目。
 - 應避免的同義詞：上傳、載入、restore（那是整庫還原）。
 - 對應：`POST /api/import`、`db.import_bundle`。
 
+### 題目配圖 figure
+
+幾何題附帶的結構化圖形資料（頂點座標、多邊形樣式、邊標籤），由模型輸出、前端畫成 inline SVG。
+
+- 情境句：「這題有題目配圖，列印時圖也會跟著印出來」「題目配圖的邊標籤要跟答案的 x 對得上」。
+- 應避免的同義詞：示意圖、插圖、畫布、canvas、SVG（那是渲染結果）。
+- 對應：`app/schema.py` 的 `Figure`、`PracticeItem.figure`、`practice_item.figure_json`、`problem.figure_json`、`app/figure.py`、`app/static/figure.js`。
+
+### 邊標籤 edge_label
+
+題目配圖中標在一條邊旁的數字或代數式文字（例：`3`、`x+3`、`3x-5`）。
+
+- 情境句：「邊標籤 `x+3` 要排成數學式，不能露出原始字元」「周長驗證從邊標籤加總」。
+- 應避免的同義詞：邊長（只是其中一種）、標註、label。
+- 對應：`Figure.edge_labels`。
+
+### 直角記號 right_angle_mark
+
+題目配圖中，轉角兩邊水平／垂直時自動畫出的小正方形；不由模型標示。
+
+- 情境句：「L 形階梯的每個轉角都有直角記號」。
+- 應避免的同義詞：直角符號、square mark。
+- 對應：`app/static/figure.js` 的直角偵測。
+
 ### 朗讀 read_aloud
 
 用 TTS 把解題步驟的觀念說明念給小孩聽的動作；只念每拍的 `say`，不念數學式與「為什麼」。

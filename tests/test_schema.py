@@ -5,7 +5,9 @@ from pydantic import ValidationError
 
 from app.agent.service import FakeSolver
 from app.schema import (
+    Figure,
     PatternGuide,
+    PracticeItem,
     PracticeRequest,
     PracticeSet,
     PracticeSolution,
@@ -261,3 +263,92 @@ async def test_fake_solver_generates_up_to_twenty_practice_items():
     items = await FakeSolver().generate_practice("最大公因數", 20)
 
     assert [item.no for item in items] == list(range(1, 21))
+
+
+LADDER_FIGURE = {
+    "points": [
+        {"id": "A", "x": 0, "y": 0},
+        {"id": "B", "x": 3, "y": 0},
+        {"id": "C", "x": 3, "y": 5},
+        {"id": "D", "x": 5, "y": 5},
+        {"id": "E", "x": 5, "y": 8},
+        {"id": "F", "x": 0, "y": 8},
+    ],
+    "polygons": [{"points": ["A", "B", "C", "D", "E", "F"], "style": "outline"}],
+    "edge_labels": [
+        {"from": "A", "to": "B", "text": "3"},
+        {"from": "B", "to": "C", "text": "x+3"},
+        {"from": "C", "to": "D", "text": "3x-5"},
+        {"from": "A", "to": "F", "text": "5"},
+    ],
+}
+
+SHADED_FIGURE = {
+    "points": [
+        {"id": "A", "x": 0, "y": 0},
+        {"id": "B", "x": 12, "y": 0},
+        {"id": "C", "x": 12, "y": 6},
+        {"id": "D", "x": 0, "y": 6},
+        {"id": "E", "x": 12, "y": 2},
+        {"id": "F", "x": 5, "y": 6},
+    ],
+    "polygons": [
+        {"points": ["A", "B", "C", "D"], "style": "outline"},
+        {"points": ["D", "E", "F"], "style": "hatch"},
+    ],
+    "edge_labels": [
+        {"from": "A", "to": "B", "text": "12"},
+        {"from": "B", "to": "C", "text": "6"},
+        {"from": "D", "to": "F", "text": "5"},
+        {"from": "B", "to": "E", "text": "x"},
+    ],
+}
+
+
+def test_figure_accepts_ladder_polygon_and_rectangle_with_hatched_triangle():
+    ladder = Figure.model_validate(LADDER_FIGURE)
+    shaded = Figure.model_validate(SHADED_FIGURE)
+
+    assert [point.id for point in ladder.points] == ["A", "B", "C", "D", "E", "F"]
+    assert ladder.polygons[0].style == "outline"
+    assert [label.from_id for label in ladder.edge_labels] == ["A", "B", "C", "A"]
+    assert [polygon.style for polygon in shaded.polygons] == ["outline", "hatch"]
+    assert shaded.edge_labels[1].text == "6"
+
+
+def test_figure_rejects_duplicate_point_ids_and_unknown_references():
+    duplicate = {"points": LADDER_FIGURE["points"] + [{"id": "A", "x": 1, "y": 1}], "polygons": []}
+    with pytest.raises(ValidationError):
+        Figure.model_validate(duplicate)
+
+    unknown_polygon = {
+        "points": LADDER_FIGURE["points"],
+        "polygons": [{"points": ["A", "B", "Z"], "style": "outline"}],
+    }
+    with pytest.raises(ValidationError):
+        Figure.model_validate(unknown_polygon)
+
+    unknown_label = {
+        "points": LADDER_FIGURE["points"],
+        "polygons": [{"points": ["A", "B", "C"], "style": "outline"}],
+        "edge_labels": [{"from": "A", "to": "Z", "text": "3"}],
+    }
+    with pytest.raises(ValidationError):
+        Figure.model_validate(unknown_label)
+
+
+def test_figure_rejects_polygon_with_fewer_than_three_points():
+    payload = {
+        "points": LADDER_FIGURE["points"],
+        "polygons": [{"points": ["A", "B"], "style": "outline"}],
+    }
+    with pytest.raises(ValidationError):
+        Figure.model_validate(payload)
+
+
+def test_practice_item_without_figure_still_valid():
+    item = PracticeItem.model_validate(
+        {"no": 1, "problem_text": "求 24 與 36 的最大公因數", "tip": "先分解", "answer": "12"}
+    )
+
+    assert item.figure is None

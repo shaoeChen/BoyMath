@@ -25,8 +25,8 @@ class BrokenSolver:
         del image, mime_type, known
         raise SolverError("agent 回了看不懂的東西")
 
-    async def generate_practice(self, pattern_name: str, count: int):
-        del pattern_name, count
+    async def generate_practice(self, pattern_name: str, count: int, guide=None, examples=()):
+        del pattern_name, count, guide, examples
         raise SolverError("agent 回了看不懂的東西")
 
     async def solve_practice(self, problem_text: str, answer: str | None):
@@ -47,8 +47,8 @@ class NotConfiguredSolver:
         del image, mime_type, known
         raise LlmNotConfiguredError("還沒設定模型連線")
 
-    async def generate_practice(self, pattern_name: str, count: int):
-        del pattern_name, count
+    async def generate_practice(self, pattern_name: str, count: int, guide=None, examples=()):
+        del pattern_name, count, guide, examples
         raise LlmNotConfiguredError("還沒設定模型連線")
 
     async def solve_practice(self, problem_text: str, answer: str | None):

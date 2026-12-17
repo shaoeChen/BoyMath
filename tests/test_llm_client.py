@@ -215,7 +215,9 @@ async def test_wraps_connect_error_as_llm_error():
         await llm_client.chat("x", transport=httpx.MockTransport(handler))
 
 
-async def test_wraps_timeout_as_llm_error():
+async def test_wraps_timeout_as_llm_error(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(config, "LLM_TIMEOUT_SECONDS", 120)
+
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("slow", request=request)
 

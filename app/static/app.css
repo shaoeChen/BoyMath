@@ -1,5 +1,75 @@
 :root {
   --spring: cubic-bezier(.34, 1.56, .64, 1);
+  --figure-ink: #0f172a;
+  --figure-fill: rgba(37, 99, 235, .16);
+  --figure-hatch: #2563eb;
+  --figure-bg: #ffffff;
+}
+
+.figure-svg {
+  display: block;
+  width: 100%;
+  max-width: 280px;
+  height: auto;
+  margin: 10px 0 6px;
+}
+
+.figure-polygon {
+  stroke: var(--figure-ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.figure-polygon--outline {
+  fill: none;
+}
+
+.figure-polygon--fill {
+  fill: var(--figure-fill);
+}
+
+.figure-polygon--hatch {
+  fill: var(--figure-bg);
+  stroke: var(--figure-ink);
+  stroke-width: 1.2;
+}
+
+.figure-hatch-bg {
+  fill: var(--figure-bg);
+}
+
+.figure-hatch-line {
+  stroke: var(--figure-hatch);
+  stroke-width: 1.5;
+}
+
+.figure-angle-mark {
+  fill: none;
+  stroke: var(--figure-ink);
+  stroke-width: 1.5;
+}
+
+.figure-vertex-label {
+  fill: var(--figure-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.figure-edge-foreign {
+  overflow: visible;
+}
+
+.figure-edge-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: var(--figure-ink);
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 body {
@@ -1267,6 +1337,27 @@ body {
     font-size: 11pt;
     line-height: 1.55;
     margin: 0;
+  }
+
+  .print-item-figure {
+    margin: 2mm 0 1mm;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-item-figure .figure-svg {
+    max-width: 100%;
+    max-height: 55mm;
+    margin: 0;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  :root {
+    --figure-ink: #0f172a;
+    --figure-fill: #dbeafe;
+    --figure-hatch: #1d4ed8;
+    --figure-bg: #ffffff;
   }
 
   .print-workspace {

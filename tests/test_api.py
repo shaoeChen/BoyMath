@@ -15,6 +15,7 @@ from app import config, db, images
 from app.agent.service import FakeSolver, LlmNotConfiguredError, SolverError
 from app.deps import get_solver
 from app.main import app
+from app.schema import PatternGuide
 
 PNG_BYTES = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00"
@@ -931,7 +932,7 @@ def test_upload_passes_known_categories_to_solver(tmp_path: Path, monkeypatch: p
     """拍題時 solver 要收到題庫既有的大分類與題型，prompt 才收得住命名。"""
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "test.db")
     monkeypatch.setattr(config, "IMAGE_DIR", tmp_path / "images")
-    calls: list[tuple[bytes, str, list[tuple[str, list[str]]]]] = []
+    calls: list[tuple[bytes, str, list[tuple[str, Sequence[str]]]]] = []
 
     class SpySolver(FakeSolver):
         async def solve(
@@ -1228,11 +1229,11 @@ class FlakySolver(FakeSolver):
         self.bad_pattern = bad_pattern
         self.failures = failures
 
-    async def generate_practice(self, pattern_name: str, count: int):
+    async def generate_practice(self, pattern_name: str, count: int, guide=None, examples=()):
         if pattern_name == self.bad_pattern and self.failures > 0:
             self.failures -= 1
             raise SolverError("模型出的類題不合格")
-        return await super().generate_practice(pattern_name, count)
+        return await super().generate_practice(pattern_name, count, guide=guide, examples=examples)
 
 
 def test_practice_set_retries_once_when_one_pattern_fails_transiently(client: TestClient):
@@ -1273,7 +1274,8 @@ def test_practice_set_returns_503_without_retrying_when_llm_not_configured(clien
     first, second = _seed_patterns(("因數與倍數", "最大公因數"), ("指數", "指數律"))
 
     class NotConfigured(FakeSolver):
-        async def generate_practice(self, pattern_name: str, count: int):
+        async def generate_practice(self, pattern_name: str, count: int, guide=None, examples=()):
+            del pattern_name, count, guide, examples
             raise LlmNotConfiguredError("還沒設定模型連線")
 
     app.dependency_overrides[get_solver] = NotConfigured
@@ -1319,13 +1321,15 @@ class ConcurrencyTrackingSolver(FakeSolver):
         self.peak = 0
         self.calls = 0
 
-    async def generate_practice(self, pattern_name: str, count: int):
+    async def generate_practice(self, pattern_name: str, count: int, guide=None, examples=()):
         self.active += 1
         self.peak = max(self.peak, self.active)
         try:
             await asyncio.sleep(0.01)
             self.calls += 1
-            return await super().generate_practice(pattern_name, count)
+            return await super().generate_practice(
+                pattern_name, count, guide=guide, examples=examples
+            )
         finally:
             self.active -= 1
 
@@ -1531,3 +1535,73 @@ def test_weekly_report_maps_solver_errors(client: TestClient):
     body = client.get("/api/reports/weekly").json()
     assert body["report"] is None
     assert body["facts"]["coverage"]
+
+
+def _seed_problem(pattern_id: int, problem_text: str, answer: str) -> None:
+    """直接在題型底下塞一題原始題目（範例），不經過拍題。"""
+    conn = db.connect(config.DB_PATH)
+    try:
+        row = conn.execute("SELECT category_id FROM pattern WHERE id = ?", (pattern_id,)).fetchone()
+        db.create_problem(
+            conn,
+            image_path="",
+            problem_text=problem_text,
+            answer=answer,
+            category_id=int(row["category_id"]),
+            pattern_id=pattern_id,
+            steps=[],
+        )
+    finally:
+        conn.close()
+
+
+def test_practice_set_passes_pattern_examples_and_guide_to_solver(client: TestClient):
+    (pattern_id,) = _seed_patterns(("幾何", "長方形內的斜三角形（割補法）"))
+    client.patch(f"/api/patterns/{pattern_id}/guide", json=CUSTOM_GUIDE)
+    _seed_problem(pattern_id, "題目一：求三角形 DEF 的面積（以含 x 的式子表示）", "6x+21")
+    _seed_problem(pattern_id, "題目二：求三角形 DEF 的面積（以含 x 的式子表示）", "2x+5")
+    _seed_problem(pattern_id, "題目三：求三角形 DEF 的面積（以含 x 的式子表示）", "3x+1")
+    calls: list[tuple[str, int, PatternGuide | None, list[tuple[str, str]]]] = []
+
+    class SpySolver(FakeSolver):
+        async def generate_practice(self, pattern_name, count, guide=None, examples=()):
+            calls.append((pattern_name, count, guide, list(examples)))
+            return await super().generate_practice(
+                pattern_name, count, guide=guide, examples=examples
+            )
+
+    _use_solver(SpySolver())
+
+    response = client.post("/api/practice-sets", json={"pattern_id": pattern_id, "count": 1})
+
+    assert response.status_code == 201
+    assert len(calls) == 1
+    pattern_name, count, guide, examples = calls[0]
+    assert pattern_name == "長方形內的斜三角形（割補法）"
+    assert count == 1
+    assert guide is not None and guide.model_dump() == CUSTOM_GUIDE
+    assert len(examples) == config.PRACTICE_PROMPT_MAX_EXAMPLES == 2
+    assert all("以含 x 的式子表示" in text for text, _answer in examples)
+    assert all(answer.endswith(("x+21", "x+5")) for _text, answer in examples)
+
+
+def test_practice_set_without_examples_still_generates(client: TestClient):
+    (pattern_id,) = _seed_patterns(("因數與倍數", "最大公因數"))
+    calls: list[tuple[list[tuple[str, str]], PatternGuide | None]] = []
+
+    class SpySolver(FakeSolver):
+        async def generate_practice(self, pattern_name, count, guide=None, examples=()):
+            calls.append((list(examples), guide))
+            return await super().generate_practice(
+                pattern_name, count, guide=guide, examples=examples
+            )
+
+    _use_solver(SpySolver())
+
+    response = client.post("/api/practice-sets", json={"pattern_id": pattern_id, "count": 1})
+
+    assert response.status_code == 201
+    body = response.json()
+    assert len(body["items"]) == 1
+    assert body["pattern_name"] == "最大公因數"
+    assert calls == [([], None)]

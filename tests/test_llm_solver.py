@@ -11,7 +11,7 @@ from app.agent import prompts
 from app.agent.errors import LlmNotConfiguredError
 from app.agent.llm_client import ImagePart
 from app.agent.service import LlmSolver, SolverError
-from app.schema import ReportFacts
+from app.schema import PatternGuide, ReportFacts
 
 PATTERN_GUIDE = {
     "recognize": "題目要求兩個以上整數的共同最大因數。",
@@ -462,3 +462,190 @@ async def test_parent_report_goes_through_shared_semaphore():
 
     assert runner.calls == 4
     assert runner.peak == 1
+
+
+GEOMETRY_PRACTICE = {
+    "items": [
+        {
+            "no": 1,
+            "problem_text": "如圖，長方形 ABCD 的邊長如標示，求長方形 ABCD 的面積。",
+            "tip": "長方形面積是長乘寬",
+            "answer": "12",
+            "figure": {
+                "points": [
+                    {"id": "A", "x": 0, "y": 0},
+                    {"id": "B", "x": 3, "y": 0},
+                    {"id": "C", "x": 3, "y": 4},
+                    {"id": "D", "x": 0, "y": 4},
+                ],
+                "polygons": [{"points": ["A", "B", "C", "D"], "style": "outline"}],
+                "edge_labels": [
+                    {"from": "A", "to": "B", "text": "3"},
+                    {"from": "B", "to": "C", "text": "4"},
+                ],
+            },
+        }
+    ]
+}
+
+WRONG_AREA_PRACTICE = {"items": [dict(GEOMETRY_PRACTICE["items"][0], answer="10")]}
+
+SCALE_WRONG_PRACTICE = {
+    "items": [
+        {
+            "no": 1,
+            "problem_text": (
+                "如圖，ABCD 是長方形，AB = x + 7，BC = 10。E 在 AB 上，且 AE = 4；"
+                "F 在 BC 上，且 BF = 3。求三角形 DEF 的面積是多少平方單位？（以含 x 的式子表示）"
+            ),
+            "tip": "用長方形面積扣掉三個三角形",
+            "answer": "5x+21 平方單位",
+            "figure": {
+                "points": [
+                    {"id": "A", "x": 0, "y": 0},
+                    {"id": "B", "x": 12, "y": 0},
+                    {"id": "C", "x": 12, "y": 10},
+                    {"id": "D", "x": 0, "y": 10},
+                    {"id": "E", "x": 5, "y": 0},
+                    {"id": "F", "x": 12, "y": 3},
+                ],
+                "polygons": [
+                    {"points": ["A", "B", "C", "D"], "style": "outline"},
+                    {"points": ["D", "E", "F"], "style": "hatch"},
+                ],
+                "edge_labels": [
+                    {"from": "A", "to": "E", "text": "4"},
+                    {"from": "A", "to": "B", "text": "x+7"},
+                    {"from": "B", "to": "F", "text": "3"},
+                    {"from": "B", "to": "C", "text": "10"},
+                    {"from": "A", "to": "D", "text": "10"},
+                ],
+            },
+        }
+    ]
+}
+
+SCALE_FIXED_PRACTICE = {
+    "items": [
+        {
+            **SCALE_WRONG_PRACTICE["items"][0],
+            "figure": {
+                **SCALE_WRONG_PRACTICE["items"][0]["figure"],
+                "points": [
+                    {"id": "A", "x": 0, "y": 0},
+                    {"id": "B", "x": 10, "y": 0},
+                    {"id": "C", "x": 10, "y": 10},
+                    {"id": "D", "x": 0, "y": 10},
+                    {"id": "E", "x": 4, "y": 0},
+                    {"id": "F", "x": 10, "y": 3},
+                ],
+            },
+        }
+    ]
+}
+
+
+async def test_practice_retries_when_answer_disagrees_with_figure():
+    runner = FakeRunner(
+        json.dumps(WRONG_AREA_PRACTICE),
+        json.dumps(GEOMETRY_PRACTICE),
+    )
+
+    items = await LlmSolver(runner).generate_practice("長方形面積", 1)
+
+    assert items[0].answer == "12"
+    assert items[0].figure is not None
+    assert "第 1 題無法驗證" not in runner.calls[1][0]
+    assert "不一致" in runner.calls[1][0]
+    assert len(runner.calls) == 2
+
+
+async def test_practice_retries_when_figure_scale_disagrees_with_numeric_labels():
+    runner = FakeRunner(
+        json.dumps(SCALE_WRONG_PRACTICE, ensure_ascii=False),
+        json.dumps(SCALE_FIXED_PRACTICE, ensure_ascii=False),
+    )
+
+    items = await LlmSolver(runner).generate_practice("長方形內的斜三角形", 1)
+
+    assert items[0].answer == "5x+21 平方單位"
+    assert "A→E=4" in runner.calls[1][0]
+    assert "比例" in runner.calls[1][0]
+    assert len(runner.calls) == 2
+
+
+async def test_practice_rejects_figure_mismatch_twice():
+    runner = FakeRunner(
+        json.dumps(WRONG_AREA_PRACTICE),
+        json.dumps(WRONG_AREA_PRACTICE),
+    )
+
+    with pytest.raises(SolverError):
+        await LlmSolver(runner).generate_practice("長方形面積", 1)
+
+
+async def test_practice_accepts_items_without_figure_unchanged():
+    items = await LlmSolver(FakeRunner(json.dumps(PRACTICE))).generate_practice("最大公因數", 2)
+
+    assert [item.figure for item in items] == [None, None]
+
+
+def test_practice_prompt_contains_figure_rules():
+    text = prompts.practice_prompt("最大公因數", 2)
+
+    assert "figure" in text
+    assert "edge_labels" in text
+    assert "outline" in text and "hatch" in text
+    assert "不要輸出 SVG" in text
+    assert "同一個比例尺" in text
+    assert "長方形對邊" in text
+
+
+def test_practice_prompt_includes_examples_and_keeps_unknown_structure():
+    guide = PatternGuide.model_validate(PATTERN_GUIDE)
+    examples = [
+        (
+            "如圖，ABCD 是長方形，試根據圖中所給的數據資料，計算三角形 DEF 的面積為多少"
+            "平方單位？（以含 x 的式子表示）",
+            "6x+21 平方單位",
+        )
+    ]
+
+    text = prompts.practice_prompt(
+        "長方形內的斜三角形（割補法）", 2, guide=guide, examples=examples
+    )
+
+    assert "這個題型的原始範例題目（1 題）" in text
+    assert "以含 x 的式子表示" in text
+    assert "6x+21 平方單位" in text
+    assert "類題必須沿用上面原始範例題目的題型結構、問法與答案形式" in text
+    assert "類題也必須有未知數 x，答案也要是含 x 的式子" in text
+    assert "這個題型的題型卡" in text
+    assert PATTERN_GUIDE["recognize"] in text
+    assert "figure" in text
+
+
+def test_practice_prompt_without_examples_falls_back_to_name_and_guide():
+    guide = PatternGuide.model_validate(PATTERN_GUIDE)
+    text = prompts.practice_prompt("最大公因數", 2, guide=guide)
+
+    assert "最大公因數" in text
+    assert "這個題型的原始範例題目" not in text
+    assert "類題必須沿用上面原始範例題目" not in text
+    assert "這個題型的題型卡" in text
+    plain = prompts.practice_prompt("最大公因數", 2)
+    assert "原始範例題目" not in plain
+    assert "題型卡" not in plain
+    assert "figure" in plain
+
+
+async def test_generate_practice_passes_guide_and_examples_to_runner():
+    runner = FakeRunner(json.dumps(PRACTICE))
+    guide = PatternGuide.model_validate(PATTERN_GUIDE)
+    examples = [("求 36 與 48 的最大公因數", "12")]
+
+    await LlmSolver(runner).generate_practice("最大公因數", 2, guide=guide, examples=examples)
+
+    assert "求 36 與 48 的最大公因數" in runner.calls[0][0]
+    assert PATTERN_GUIDE["recognize"] in runner.calls[0][0]
+    assert "類題必須沿用" in runner.calls[0][0]

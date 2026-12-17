@@ -3,7 +3,7 @@ const js = require('@eslint/js');
 const globals = require('globals');
 
 // 可能含 ^ 次方記法的欄位（規則 29）。新增這類欄位時要一併加進來。
-const RICH_TEXT_FIELDS = 'problem_text|final_answer|answer|tip|key_move|ask|say|why';
+const RICH_TEXT_FIELDS = 'problem_text|final_answer|answer|tip|key_move|ask|say|why|text';
 const RICH_FIELD = `MemberExpression[property.name=/^(${RICH_TEXT_FIELDS})$/]`;
 const RULE_29 =
   '規則 29：題目、答案、提示、破題句、思考問答可能含 ^ 次方，改用 renderRichText／appendRichText，答案用 renderMath。';
@@ -64,6 +64,14 @@ module.exports = [
           message: '規則 23：KaTeX 渲染一律帶 throwOnError: false。',
         },
       ],
+    },
+  },
+  {
+    files: ['app/static/figure.js'],
+    languageOptions: {
+      globals: {
+        renderRichText: 'readonly',
+      },
     },
   },
 ];

@@ -12,7 +12,7 @@ import json
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Protocol
 
-from app import config
+from app import config, figure
 from app.agent import prompts
 from app.agent.errors import LlmError, LlmNotConfiguredError, SolverError
 from app.agent.llm_client import ImagePart, chat
@@ -60,7 +60,13 @@ class Solver(Protocol):
         """依圖片解出一題，並回傳結構化的解題流程。"""
         ...
 
-    async def generate_practice(self, pattern_name: str, count: int) -> list[PracticeItem]:
+    async def generate_practice(
+        self,
+        pattern_name: str,
+        count: int,
+        guide: PatternGuide | None = None,
+        examples: Sequence[tuple[str, str]] = (),
+    ) -> list[PracticeItem]:
         """依題型生成指定數量的類題。"""
         ...
 
@@ -132,12 +138,36 @@ class FakeSolver:
             }
         )
 
-    async def generate_practice(self, pattern_name: str, count: int) -> list[PracticeItem]:
+    async def generate_practice(
+        self,
+        pattern_name: str,
+        count: int,
+        guide: PatternGuide | None = None,
+        examples: Sequence[tuple[str, str]] = (),
+    ) -> list[PracticeItem]:
         """回傳固定樣板的類題。"""
-        del pattern_name
+        del pattern_name, guide, examples
         templates = [
             PracticeItem(
-                no=1, problem_text="求 24 與 36 的最大公因數", tip="先質因數分解", answer="12"
+                no=1,
+                problem_text="如圖，長方形 ABCD 的邊長如標示，求長方形 ABCD 的面積。",
+                tip="長方形面積是長乘寬",
+                answer="12",
+                figure=figure.Figure.model_validate(
+                    {
+                        "points": [
+                            {"id": "A", "x": 0, "y": 0},
+                            {"id": "B", "x": 3, "y": 0},
+                            {"id": "C", "x": 3, "y": 4},
+                            {"id": "D", "x": 0, "y": 4},
+                        ],
+                        "polygons": [{"points": ["A", "B", "C", "D"], "style": "outline"}],
+                        "edge_labels": [
+                            {"from": "A", "to": "B", "text": "3"},
+                            {"from": "B", "to": "C", "text": "4"},
+                        ],
+                    }
+                ),
             ),
             PracticeItem(
                 no=2, problem_text="求 18 與 30 的最大公因數", tip="找共同質因數", answer="6"
@@ -243,13 +273,20 @@ def _parse_solution(reply: str) -> tuple[Solution | None, str | None]:
 
 
 def _parse_items(reply: str, count: int) -> tuple[list[PracticeItem] | None, str | None]:
-    """驗證類題；題數不對也算不合格。"""
+    """驗證類題；題數不對或圖與答案不符算不合格，無法驗證則跳過不退回。"""
     try:
         practice = PracticeSet.model_validate(_load_json(reply))
     except ValueError as exc:
         return None, str(exc)
     if len(practice.items) != count:
         return None, f"要求 {count} 題，收到 {len(practice.items)} 題"
+    mismatches = [
+        verdict.detail
+        for item in practice.items
+        if (verdict := figure.verify_practice_item(item)).status == "mismatch"
+    ]
+    if mismatches:
+        return None, "；".join(str(detail) for detail in mismatches)
     return practice.items, None
 
 
@@ -312,9 +349,15 @@ class LlmSolver:
             return solution
         raise SolverError(f"模型兩次輸出都不合格：{second_error}")
 
-    async def generate_practice(self, pattern_name: str, count: int) -> list[PracticeItem]:
+    async def generate_practice(
+        self,
+        pattern_name: str,
+        count: int,
+        guide: PatternGuide | None = None,
+        examples: Sequence[tuple[str, str]] = (),
+    ) -> list[PracticeItem]:
         """依題型生成指定數量的類題。"""
-        message = prompts.practice_prompt(pattern_name, count)
+        message = prompts.practice_prompt(pattern_name, count, guide, examples)
         reply = await self._ask(message, ())
         items, error = _parse_items(reply, count)
         if items is not None:

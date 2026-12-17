@@ -1051,3 +1051,93 @@ def test_save_parent_report_overwrites_the_same_week(conn):
     assert saved["facts_json"] == '{"a": 2}'
     assert saved["report_json"] == '{"summary": "二"}'
     assert db.get_parent_report(conn, "2026-11-30") is None
+
+
+def test_figure_json_columns_migrate_null_for_old_rows(tmp_path):
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)
+    old.executescript(
+        """
+        CREATE TABLE problem_type (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL UNIQUE,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE problem (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          image_path TEXT NOT NULL,
+          problem_text TEXT NOT NULL,
+          answer TEXT NOT NULL,
+          type_id INTEGER NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE practice_set (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          type_id INTEGER,
+          pattern_id INTEGER,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE practice_item (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          practice_set_id INTEGER NOT NULL,
+          item_no INTEGER NOT NULL,
+          problem_text TEXT NOT NULL,
+          tip TEXT,
+          answer TEXT,
+          accepted_at TEXT
+        );
+        INSERT INTO problem_type (name, created_at, updated_at)
+          VALUES ('分數四則運算', '2026-12-01T00:00:00+00:00', '2026-12-01T00:00:00+00:00');
+        INSERT INTO problem (image_path, problem_text, answer, type_id, created_at)
+          VALUES ('data/images/a.png', '舊題目', '7/18', 1, '2026-12-01T00:00:00+00:00');
+        INSERT INTO practice_set (type_id, pattern_id, created_at)
+          VALUES (NULL, NULL, '2026-12-01T00:00:00+00:00');
+        INSERT INTO practice_item (practice_set_id, item_no, problem_text, tip, answer)
+          VALUES (1, 1, '舊類題', '想一想', '12');
+        """
+    )
+    old.commit()
+    old.close()
+
+    conn = db.connect(path)
+    try:
+        db.init_db(conn)
+        problem = conn.execute("SELECT * FROM problem WHERE id = 1").fetchone()
+        item = conn.execute("SELECT * FROM practice_item WHERE id = 1").fetchone()
+    finally:
+        conn.close()
+
+    assert problem["figure_json"] is None
+    assert item["figure_json"] is None
+
+
+def test_figure_json_round_trips_practice_item_and_problem(conn):
+    figure_json = '{"points":[{"id":"A","x":0,"y":0}],"polygons":[],"edge_labels":[]}'
+    category_id = db.upsert_category(conn, "幾何")
+    pattern_id = db.upsert_pattern(conn, category_id, "面積")
+    problem_id = db.create_problem(
+        conn,
+        image_path="data/images/a.png",
+        problem_text="求面積",
+        answer="12",
+        category_id=category_id,
+        pattern_id=pattern_id,
+        steps=[(1, "長乘寬", "3 \\times 4", "公式")],
+        figure_json=figure_json,
+    )
+    set_id = db.create_practice_set(
+        conn,
+        pattern_id=pattern_id,
+        category_id=category_id,
+        items=[(1, "求長方形面積", "想一想", "12", pattern_id, figure_json)],
+    )
+
+    problem = conn.execute("SELECT figure_json FROM problem WHERE id = ?", (problem_id,)).fetchone()
+    items = db.list_practice_items_for_sets(conn, [set_id])
+    detail = db.get_practice_item(conn, set_id, 1)
+
+    assert problem["figure_json"] == figure_json
+    assert items[0]["figure_json"] == figure_json
+    assert detail is not None
+    assert detail["problem_text"] == "求長方形面積"
