@@ -11,7 +11,7 @@ from app.agent import prompts
 from app.agent.errors import LlmNotConfiguredError
 from app.agent.llm_client import ImagePart
 from app.agent.service import LlmSolver, SolverError
-from app.schema import ReportFacts
+from app.schema import PatternGuide, ReportFacts
 
 PATTERN_GUIDE = {
     "recognize": "題目要求兩個以上整數的共同最大因數。",
@@ -529,3 +529,53 @@ def test_practice_prompt_contains_figure_rules():
     assert "edge_labels" in text
     assert "outline" in text and "hatch" in text
     assert "不要輸出 SVG" in text
+
+
+def test_practice_prompt_includes_examples_and_keeps_unknown_structure():
+    guide = PatternGuide.model_validate(PATTERN_GUIDE)
+    examples = [
+        (
+            "如圖，ABCD 是長方形，試根據圖中所給的數據資料，計算三角形 DEF 的面積為多少"
+            "平方單位？（以含 x 的式子表示）",
+            "6x+21 平方單位",
+        )
+    ]
+
+    text = prompts.practice_prompt(
+        "長方形內的斜三角形（割補法）", 2, guide=guide, examples=examples
+    )
+
+    assert "這個題型的原始範例題目（1 題）" in text
+    assert "以含 x 的式子表示" in text
+    assert "6x+21 平方單位" in text
+    assert "類題必須沿用上面原始範例題目的題型結構、問法與答案形式" in text
+    assert "類題也必須有未知數 x，答案也要是含 x 的式子" in text
+    assert "這個題型的題型卡" in text
+    assert PATTERN_GUIDE["recognize"] in text
+    assert "figure" in text
+
+
+def test_practice_prompt_without_examples_falls_back_to_name_and_guide():
+    guide = PatternGuide.model_validate(PATTERN_GUIDE)
+    text = prompts.practice_prompt("最大公因數", 2, guide=guide)
+
+    assert "最大公因數" in text
+    assert "這個題型的原始範例題目" not in text
+    assert "類題必須沿用上面原始範例題目" not in text
+    assert "這個題型的題型卡" in text
+    plain = prompts.practice_prompt("最大公因數", 2)
+    assert "原始範例題目" not in plain
+    assert "題型卡" not in plain
+    assert "figure" in plain
+
+
+async def test_generate_practice_passes_guide_and_examples_to_runner():
+    runner = FakeRunner(json.dumps(PRACTICE))
+    guide = PatternGuide.model_validate(PATTERN_GUIDE)
+    examples = [("求 36 與 48 的最大公因數", "12")]
+
+    await LlmSolver(runner).generate_practice("最大公因數", 2, guide=guide, examples=examples)
+
+    assert "求 36 與 48 的最大公因數" in runner.calls[0][0]
+    assert PATTERN_GUIDE["recognize"] in runner.calls[0][0]
+    assert "類題必須沿用" in runner.calls[0][0]

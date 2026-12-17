@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from app.schema import PatternGuide
+
 
 def solve_prompt(known: Sequence[tuple[str, Sequence[str]]]) -> str:
     """拍題的解題 prompt；`known` 是題庫既有的 (大分類名稱, 題型名稱清單)。
@@ -80,15 +82,47 @@ def solve_prompt(known: Sequence[tuple[str, Sequence[str]]]) -> str:
 - JSON 以外一個字都不多寫。"""
 
 
-def practice_prompt(pattern_name: str, count: int) -> str:
-    """產生「依題型出類題」的 prompt。"""
+def practice_prompt(
+    pattern_name: str,
+    count: int,
+    guide: PatternGuide | None = None,
+    examples: Sequence[tuple[str, str]] = (),
+) -> str:
+    """產生「依題型出類題」的 prompt；有題型卡與原始範例題目時一併注入。"""
     header = (
         f"你是一位國中數學老師。出 {count} 題「{pattern_name}」的類題給國中生練，"
         "難度跟段考差不多，不要跟課本原題重複。"
     )
+    example_section = ""
+    example_rule = ""
+    if examples:
+        lines = [f"- 題目：{problem_text}\n  答案：{answer}" for problem_text, answer in examples]
+        example_section = (
+            f"這個題型的原始範例題目（{len(examples)} 題）：\n" + "\n".join(lines) + "\n\n"
+        )
+        example_rule = (
+            "- 類題必須沿用上面原始範例題目的題型結構、問法與答案形式："
+            "範例把部分邊長當成未知數 x、要求「以含 x 的式子表示」時，"
+            "類題也必須有未知數 x，答案也要是含 x 的式子，不得退化成純數字計算題；"
+            "其他範例的問法與答案形式也照同樣方式沿用。換一組數字，不要照抄範例。\n"
+        )
+    guide_section = ""
+    guide_rule = ""
+    if guide is not None:
+        moves = "、".join(guide.moves)
+        pitfalls = "、".join(guide.pitfalls)
+        guide_section = (
+            "這個題型的題型卡：\n"
+            f"- 看到什麼特徵：{guide.recognize}\n"
+            f"- 思考動作：{moves}\n"
+            f"- 工具：{guide.tool}\n"
+            f"- 易錯點：{pitfalls}\n"
+            f"- 驗算：{guide.check}\n\n"
+        )
+        guide_rule = "- 類題要符合上面題型卡的特徵與解法，讓學生用卡上的思考動作就能解出來。\n"
     return f"""{header}
 
-只回傳一個 JSON 物件，不要 markdown 框、不要任何其他文字。格式：
+{example_section}{guide_section}只回傳一個 JSON 物件，不要 markdown 框、不要任何其他文字。格式：
 {{
   "items": [
     {{"no": 1, "problem_text": "題目", "tip": "一句提示", "answer": "答案",
@@ -103,7 +137,7 @@ def practice_prompt(pattern_name: str, count: int) -> str:
 }}
 
 規則：
-- 正好 {count} 題，no 從 1 開始連續遞增。
+{example_rule}{guide_rule}- 正好 {count} 題，no 從 1 開始連續遞增。
 - problem_text 要完整、可以自己算，不要出現「如上題」這種依賴前一題的寫法。
 - tip 給一句提示就好，不要直接寫出解法。
 - answer 簡短，數字或式子都可以。

@@ -3,6 +3,7 @@
 import os
 import shutil
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -23,7 +24,7 @@ import uvicorn  # noqa: E402
 from app.agent.service import FakeSolver  # noqa: E402
 from app.deps import get_solver  # noqa: E402
 from app.main import app  # noqa: E402
-from app.schema import Figure, PracticeItem  # noqa: E402
+from app.schema import Figure, PatternGuide, PracticeItem  # noqa: E402
 
 LADDER = {
     "points": [
@@ -70,9 +71,15 @@ class FigureFakeSolver(FakeSolver):
 
     roll = 0
 
-    async def generate_practice(self, pattern_name: str, count: int) -> list[PracticeItem]:
+    async def generate_practice(
+        self,
+        pattern_name: str,
+        count: int,
+        guide: PatternGuide | None = None,
+        examples: Sequence[tuple[str, str]] = (),
+    ) -> list[PracticeItem]:
         """依呼叫次數循環出三種樣板（每組一題）：L 形、陰影長方形、純文字。"""
-        del pattern_name
+        del pattern_name, guide, examples
         templates = [
             PracticeItem(
                 no=1,

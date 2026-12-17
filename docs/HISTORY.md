@@ -611,6 +611,31 @@ uff format --check . 全過。
 
 - `uv run pytest -q`：264 passed；`uv run ruff check .`、`uv run ruff format --check .` 全過。
 
+## spec 0026：類題出題接地於題型範例
+
+- 完成日期：2026-12-17
+- 來源：[spec 0026：類題出題接地於題型範例](specs/0026-類題出題接地於題型範例.md)（5 個工作項目全部完成；源自 owner 2026-12-17 回報考前複習出題品質問題）
+- 相關 spec：[spec 0025：幾何題配圖](specs/0025-幾何題配圖.md)（figure 契約與含 `x` 答案跳過驗證的行為沿用不改）
+
+### 內容摘要
+
+- owner 回報：考前複習選題型「長方形內的斜三角形（割補法）」（pattern id 1）出 1 題，圖正常但題目退化成純數字面積題（AB=10、BC=6、AE=4、BF=2 求三角形 DEF 面積），完全沒有未知數 `x`；原題（problem id 1）是「…計算三角形 DEF 的面積為多少平方單位？（以含 x 的式子表示）」，答案「6x+21 平方單位」。
+- 根因：`prompts.practice_prompt(pattern_name, count)` 只收到題型名稱，沒有收到該題型的原始範例題目與題型卡（`pattern.guide_json`）；題型卡本身只描述割補法步驟、沒提未知數 `x`。
+- `app/agent/prompts.py`：`practice_prompt` 簽名擴充為 `practice_prompt(pattern_name, count, guide=None, examples=())`；有範例時注入「這個題型的原始範例題目（N 題）」段落（題目與答案）與「類題必須沿用上面原始範例題目的題型結構、問法與答案形式」規則（含 `x` 的示範與「不得退化成純數字計算題」）；有 `guide` 時注入題型卡的看到什麼特徵／思考動作／工具／易錯點／驗算與符合卡上特徵的規則；無範例或無卡時不輸出該段、不報錯。
+- `app/config.py`：新增 `PRACTICE_PROMPT_MAX_EXAMPLES = 2`（注入範例上限，控制 prompt 長度）。
+- `app/agent/service.py`：`Solver`、`FakeSolver`、`LlmSolver` 的 `generate_practice` 簽名同步加入 `guide=None, examples=()`，`LlmSolver` 轉傳給 `practice_prompt`。
+- `app/routers/practice.py`：新增 `_pattern_examples(conn, pattern_row)`（`db.list_problems_by_pattern` 取前 `PRACTICE_PROMPT_MAX_EXAMPLES` 題的 `(problem_text, answer)`）；`_generate_item` 以 `parse_pattern_guide(pattern_row["guide_json"])` 取題型卡並把 `guide`、`examples` 傳給 `solver.generate_practice`。
+- `app/figure.py` 與 spec 0025 的 figure 契約、驗證流程完全不動；含 `x` 的面積答案仍走既有 `unverifiable` 跳過不退回。
+- 測試替身簽名同步：`tests/test_api.py`（FlakySolver／NotConfigured／ConcurrencyTrackingSolver 與新增 SpySolver）、`tests/test_failures.py`（BrokenSolver／NotConfiguredSolver）、`verify/spec0025/serve_0025.py`（FigureFakeSolver）。
+- 新增測試：`tests/test_llm_solver.py` 的 `test_practice_prompt_includes_examples_and_keeps_unknown_structure`、`test_practice_prompt_without_examples_falls_back_to_name_and_guide`、`test_generate_practice_passes_guide_and_examples_to_runner`；`tests/test_api.py` 的 `test_practice_set_passes_pattern_examples_and_guide_to_solver`、`test_practice_set_without_examples_still_generates`。
+- 附帶修正：`tests/test_llm_client.py::test_wraps_timeout_as_llm_error` 在 `.env` 設 `LLM_TIMEOUT_SECONDS=300` 的本機環境會失敗（前一個 reload 測試殘留 300），改為 monkeypatch `LLM_TIMEOUT_SECONDS=120`，與環境無關（HEAD 上原本就會失敗的既有測試）。
+
+### 最終驗證
+
+- `uv run pytest -q`：352 passed, 1 warning（既有 StarletteDeprecationWarning）；`uv run ruff check .` 全過、`uv run ruff format --check .` 103 files already formatted、`npm run lint`（eslint --max-warnings=0）全過。
+- 未動 `data/boymath.db`；所有測試用 tmp DB。
+- 未實機用真的模型重跑 pattern id 1 出題（prompt 內容以測試鎖住）。
+
 ## spec 0025：幾何題配圖
 
 - 完成日期：2026-12-17

@@ -103,18 +103,31 @@ def _allocate_quotas(patterns: list[sqlite3.Row], count: int) -> list[tuple[sqli
     ]
 
 
+def _pattern_examples(conn: sqlite3.Connection, pattern_row: sqlite3.Row) -> list[tuple[str, str]]:
+    """取這個題型的原始範例題目（題目文字與答案），最多 `PRACTICE_PROMPT_MAX_EXAMPLES` 題。"""
+    problems = db.list_problems_by_pattern(conn, int(pattern_row["id"]))
+    return [
+        (str(row["problem_text"]), str(row["answer"]))
+        for row in problems[: config.PRACTICE_PROMPT_MAX_EXAMPLES]
+    ]
+
+
 async def _generate_item(
     conn: sqlite3.Connection, solver: Solver, pattern_row: sqlite3.Row
 ) -> PracticeItem:
     """為一個題型出 1 題，失敗時重試到次數用盡；模型連線沒設定則不重試。"""
     attempts = config.PRACTICE_GENERATION_ATTEMPTS
+    guide = parse_pattern_guide(pattern_row["guide_json"])
+    examples = _pattern_examples(conn, pattern_row)
     for attempt in range(1, attempts + 1):
         try:
             items = await run_recorded(
                 conn,
                 kind="generate_practice",
                 prompt=f"{pattern_row['category_name']} / {pattern_row['name']}　1 題",
-                call=lambda: solver.generate_practice(pattern_row["name"], 1),
+                call=lambda: solver.generate_practice(
+                    pattern_row["name"], 1, guide=guide, examples=examples
+                ),
                 to_text=lambda value: ", ".join(
                     [*(item.problem_text for item in value), *figure.verification_notes(value)]
                 ),

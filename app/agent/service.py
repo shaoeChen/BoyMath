@@ -60,7 +60,13 @@ class Solver(Protocol):
         """依圖片解出一題，並回傳結構化的解題流程。"""
         ...
 
-    async def generate_practice(self, pattern_name: str, count: int) -> list[PracticeItem]:
+    async def generate_practice(
+        self,
+        pattern_name: str,
+        count: int,
+        guide: PatternGuide | None = None,
+        examples: Sequence[tuple[str, str]] = (),
+    ) -> list[PracticeItem]:
         """依題型生成指定數量的類題。"""
         ...
 
@@ -132,9 +138,15 @@ class FakeSolver:
             }
         )
 
-    async def generate_practice(self, pattern_name: str, count: int) -> list[PracticeItem]:
+    async def generate_practice(
+        self,
+        pattern_name: str,
+        count: int,
+        guide: PatternGuide | None = None,
+        examples: Sequence[tuple[str, str]] = (),
+    ) -> list[PracticeItem]:
         """回傳固定樣板的類題。"""
-        del pattern_name
+        del pattern_name, guide, examples
         templates = [
             PracticeItem(
                 no=1,
@@ -337,9 +349,15 @@ class LlmSolver:
             return solution
         raise SolverError(f"模型兩次輸出都不合格：{second_error}")
 
-    async def generate_practice(self, pattern_name: str, count: int) -> list[PracticeItem]:
+    async def generate_practice(
+        self,
+        pattern_name: str,
+        count: int,
+        guide: PatternGuide | None = None,
+        examples: Sequence[tuple[str, str]] = (),
+    ) -> list[PracticeItem]:
         """依題型生成指定數量的類題。"""
-        message = prompts.practice_prompt(pattern_name, count)
+        message = prompts.practice_prompt(pattern_name, count, guide, examples)
         reply = await self._ask(message, ())
         items, error = _parse_items(reply, count)
         if items is not None:
