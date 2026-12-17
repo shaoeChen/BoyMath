@@ -9,6 +9,12 @@ from collections.abc import Sequence
 
 from app.schema import PatternGuide
 
+# 模型偶爾混用簡體字，題型名一出現簡體就對不上既有題型（spec 0029）；先在 prompt 要求，
+# 回覆再由 app.traditional 兜底轉換。
+TRADITIONAL_RULE = (
+    "- 所有文字一律用台灣正體中文（繁體字），不要用簡體字，題型名稱與大分類名稱也一樣。"
+)
+
 
 def solve_prompt(known: Sequence[tuple[str, Sequence[str]]]) -> str:
     """拍題的解題 prompt；`known` 是題庫既有的 (大分類名稱, 題型名稱清單)。
@@ -79,6 +85,7 @@ def solve_prompt(known: Sequence[tuple[str, Sequence[str]]]) -> str:
 - questions 的 answer 與 pattern_guide 的欄位用純文字，不要用 LaTeX。
 - JSON 字串裡的反斜線照 JSON 規則寫成兩個，例如 "2^2 \\\\times 3"。
 - 算式要跟說明對得上，答案要正確。
+{TRADITIONAL_RULE}
 - JSON 以外一個字都不多寫。"""
 
 
@@ -156,6 +163,7 @@ def practice_prompt(
 - 不要輸出 SVG、HTML、顏色或樣式。
 - problem_text 要提到圖上的頂點字母或標示，讓沒有圖時也看得出題目在問什麼，
   但不要重複描述全部圖形。
+{TRADITIONAL_RULE}
 - JSON 以外一個字都不多寫。"""
 
 
@@ -182,6 +190,7 @@ def pattern_guide_prompt(category_name: str, pattern_name: str, example_text: st
 - pitfalls 2 到 3 個易錯點。
 - check 一句話：怎麼一眼驗算。
 - 用純文字，不要用 LaTeX。
+{TRADITIONAL_RULE}
 - JSON 以外一個字都不多寫。"""
 
 
@@ -210,6 +219,7 @@ def practice_solution_prompt(problem_text: str, answer: str | None) -> str:
 - math 裡的分數一律用 \\dfrac{{}}{{}}，不要用 \\frac；帶分數寫成 3\\dfrac{{15}}{{28}}。
 {answer_rule}
 - JSON 字串裡的反斜線照 JSON 規則寫成兩個，例如 "2^2 \\\\times 3"。
+{TRADITIONAL_RULE}
 - JSON 以外一個字都不多寫。"""
 
 
@@ -250,8 +260,9 @@ def parent_report_prompt(facts_json: str) -> str:
   試試某題型），天數寫成家長看得懂的話，例如「兩天沒碰」；條數不能比 next_step_candidates 多。
 - 不要用分數、成績、百分比、正確率、錯誤率、排名或名次描述表現；不要比較，
   不要跟別人或同學比；不要指責，不要用「粗心」「偷懶」「不認真」這種字。
-- 口吻溫和、具體、不誇大；用正體中文。
+- 口吻溫和、具體、不誇大。
 - 題型名稱與大分類名稱照資料原樣寫，要框起來時用「」，「」裡只放資料裡有的名稱。
+{TRADITIONAL_RULE}
 - JSON 以外一個字都不多寫。"""
 
 

@@ -37,7 +37,8 @@ BoyMath/
 │   ├── config.py             # 路徑與常數（唯一的來源）
 │   ├── db.py                 # SQLite 建表、migration 與所有 SQL
 │   ├── schema.py             # agent 輸出契約（含 PatternGuide／Thinking）、API 模型
-│   ├── topics.py             # 主題／題型解析：正規化、alias、模糊收斂，對不到進「其他」
+│   ├── topics.py             # 主題／題型解析：正規化（含簡體轉正體）、alias、模糊收斂，對不到進「其他」
+│   ├── traditional.py        # 簡體轉台灣正體：只轉含簡體專用字的子句，正體一字不動（spec 0029）
 │   ├── deps.py               # FastAPI 依賴：資料庫連線、整個 app 共用的 solver
 │   ├── images.py             # 圖片落地
 │   ├── bundle.py             # 分享包：序列化、解析與匯入資料轉換
@@ -90,7 +91,7 @@ FastAPI ──┬── SQLite（data/boymath.db）
 
 ## 資料流
 
-1. `POST /api/problems` 收下圖片 → `images.save_image` 落地 → `topics.known_categories` 讀題庫既有的大分類與題型 → `solver.solve`（prompt 注入既有名稱清單，命名優先沿用）→ `run_recorded` 寫 `agent_call` → `topics.resolve_category` + `topics.resolve_pattern`（對不到的主題進「其他」；完全同名／正規化同名的題型重用，不自動建立新大分類）；題型還沒有卡時寫入 `pattern_guide` → `db.create_problem` 存 `thinking_json`、`pattern_id` 與每拍 `why` → 回 `ProblemResponse`（含 `category_name`、`pattern_name`、`pattern_guide`）。
+1. `POST /api/problems` 收下圖片 → `images.save_image` 落地 → `topics.known_categories` 讀題庫既有的大分類與題型 → `solver.solve`（prompt 注入既有名稱清單，命名優先沿用；模型回覆在解析前由 `traditional.to_traditional` 轉成台灣正體）→ `run_recorded` 寫 `agent_call` → `topics.resolve_category` + `topics.resolve_pattern`（對不到的主題進「其他」；完全同名／正規化同名（含簡繁不同）的題型重用，簡繁重複時優先正體那個，不自動建立新大分類）；題型還沒有卡時寫入 `pattern_guide` → `db.create_problem` 存 `thinking_json`、`pattern_id` 與每拍 `why` → 回 `ProblemResponse`（含 `category_name`、`pattern_name`、`pattern_guide`）。
 2. 前端先顯示題型卡（標題是「大分類 / 題型」）與思考問題（答案先蓋住）；按「看解題」才逐拍揭露 `steps`，每拍顯示 `why`，演完才解鎖命名。命名卡是大分類 select＋題型 datalist／chips；同名走既有題型，新名建立新題型，也可當場「＋ 新增主題」。題目區右上角的「不要這題」在結果一出現就能按，走第 10 步的刪除。拍題入口有兩種：頁內相機（本機 `localhost`）與平板相機／相簿（`#fileInput`、`#filePick`）；上傳前在前端把長邊縮到 2560 以內。拍題、題庫與考前衝三個面板的標題列都 sticky，捲到哪裡都能按「回上一頁」；捲超過 240 px 右邊出現「回最上面」。
 3. `PATCH /api/problems/{id}/pattern` 依 `pattern_id` 或名稱改掛題型；名稱走 `topics.resolve_*`；舊題型變成 0 題時把卡複製到新題型。
 4. `POST /api/practice-sets` 支援 `pattern_ids`（亦向下相容 `pattern_id`）與總題數 `count`（上限 20 題）：平均分配各題型配額（選超過 `count` 時隨機抽樣各出 1 題），依序逐題（每次 1 題）呼叫 `solver.generate_practice`，並帶入該題型的原始範例題目（`db.list_problems_by_pattern` 取前 `PRACTICE_PROMPT_MAX_EXAMPLES = 2` 題的題目文字與答案）與題型卡（`guide_json`），讓類題沿用範例的題型結構與問法（見 [spec 0026](specs/0026-類題出題接地於題型範例.md)）；不平行，避免 `api.z.ai` 等服務因並發限流回 429；跨請求另由 `LlmSolver` 的全域 semaphore 序列化，見 [ADR 0015](adr/0015-模型呼叫的併發策略.md)，單題失敗自動重試一次（重試仍失敗整批報錯不存殘缺組）。全部成功後，多題型隨機洗牌重編題號，寫入 `practice_set`（單題型保留 `pattern_id`／`type_id`；多題型 `pattern_id` 為 `NULL`，同大分類填 `type_id`、跨大分類 `type_id` 為 `NULL`）與 `practice_item`（每題寫入自己的 `pattern_id`），並回傳 `pattern_guides` 供多題型防暴雷按需揭示題型卡；結果頁與練習紀錄均支援 `window.print()` 雙欄留白考卷列印與選配解答分頁。

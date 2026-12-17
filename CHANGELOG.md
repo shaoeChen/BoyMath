@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Simplified Chinese in model output no longer creates duplicate patterns: model replies are converted to Taiwan Traditional Chinese before parsing (OpenCC `s2tw`, applied only to clauses that contain simplified-only characters, so text already in Traditional Chinese is left untouched), name matching in `topics.normalize` is simplified/traditional-insensitive, and every prompt now asks for Taiwan Traditional Chinese. When an older database already holds both forms of a pattern, new problems go to the Traditional one. Existing duplicates are not changed automatically; merge them with `POST /api/patterns/merge`. New dependency `opencc>=1.4.2`.
 - Practice figures now keep coordinates proportional to known numeric edge labels and rectangle opposite sides equal (prompt rules updated); labels with `x` or unlabelled edges are never judged mismatched.
 
 ## [0.2.0] - 2026-12-10

@@ -1,5 +1,22 @@
 # 已完成工作
 
+## spec 0029：模型回傳簡體字時轉成台灣正體
+
+- 完成日期：2026-12-17（已實作、待指揮官驗收與 owner 同意後提交）
+- 來源：[spec 0029：模型回傳簡體字時轉成台灣正體](specs/0029-模型簡體字轉正體.md)（源自介紹影片實測：「由文字条件列方程式求解」被建成重複題型）
+- 相關決策：無新增 ADR（ADR 0009／0010 不變；新依賴理由寫在 spec §2.1–2.2）
+
+### 內容摘要
+
+- 新依賴 `opencc>=1.4.2`；新模組 `app/traditional.py`：`to_traditional` 只把含簡體專用字的子句交給 OpenCC `s2tw`，正體子句一字不動；`SHARED_CHARS`（正體也在用的 203 字）由測試對照安裝中的 OpenCC 字表。
+- `LlmSolver._ask` 在解析前轉換所有模型回覆；`topics.normalize` 比對時轉正體；`resolve_pattern` 存正體名，簡繁重複時優先正體；`report_problems` 認得簡體事實名稱的正體寫法。
+- 五個 prompt 加 `TRADITIONAL_RULE`（一律台灣正體中文）。
+- 既有資料庫的簡體重複題型不自動改動，用 `POST /api/patterns/merge` 或題目卡「改題型」處理。
+
+### 最終驗證
+
+- `uv run pytest -q`：393 passed（修改前 364 passed）；`uv run ruff check .`、`uv run ruff format --check .`、`npm run lint` 全過。
+
 ## spec 0028：類題匯出分享包
 
 - 完成日期：2026-12-17

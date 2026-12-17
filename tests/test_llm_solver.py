@@ -87,7 +87,7 @@ def test_solve_prompt_includes_known_names():
     assert "不得改寫成近義的新名稱" in text
 
 
-# 變更前的 SOLVE_PROMPT 原文；空清單時必須逐字相同，把輸出契約釘住。
+# 純拍題 prompt 原文（spec 0016；spec 0029 加正體規則）；空清單時必須逐字相同，把輸出契約釘住。
 PLAIN_SOLVE_PROMPT = """你是一位補教名師。看照片裡的題目，為一個國中生講解。
 你不只給解法，你要把「怎麼想」留下來。
 
@@ -135,11 +135,58 @@ PLAIN_SOLVE_PROMPT = """你是一位補教名師。看照片裡的題目，為�
 - questions 的 answer 與 pattern_guide 的欄位用純文字，不要用 LaTeX。
 - JSON 字串裡的反斜線照 JSON 規則寫成兩個，例如 "2^2 \\\\times 3"。
 - 算式要跟說明對得上，答案要正確。
+- 所有文字一律用台灣正體中文（繁體字），不要用簡體字，題型名稱與大分類名稱也一樣。
 - JSON 以外一個字都不多寫。"""
 
 
 def test_solve_prompt_without_known_names_is_plain():
     assert prompts.solve_prompt(()) == PLAIN_SOLVE_PROMPT
+
+
+def test_every_prompt_requires_traditional_chinese():
+    texts = [
+        prompts.solve_prompt(()),
+        prompts.solve_prompt([("指數", ["指數律"])]),
+        prompts.practice_prompt("最大公因數", 3),
+        prompts.pattern_guide_prompt("因數與倍數", "最大公因數", ""),
+        prompts.practice_solution_prompt("求 12 與 18 的最大公因數", None),
+        prompts.parent_report_prompt("{}"),
+    ]
+
+    for text in texts:
+        assert prompts.TRADITIONAL_RULE in text
+
+
+async def test_solve_converts_simplified_reply_to_traditional():
+    simplified = {
+        **SOLUTION,
+        "category_name": "因数与倍数",
+        "pattern_name": "由文字条件列方程式求解",
+        "key_move": "先找出条件，再列方程式。",
+        "pattern_guide": {**PATTERN_GUIDE, "recognize": "题目给了数量关系。"},
+        "steps": [{**SOLUTION["steps"][0], "say": "先设未知数"}, SOLUTION["steps"][1]],
+    }
+
+    solution = await LlmSolver(FakeRunner(json.dumps(simplified, ensure_ascii=False))).solve(
+        b"\x89PNG", "image/png", ()
+    )
+
+    assert solution.category_name == "因數與倍數"
+    assert solution.pattern_name == "由文字條件列方程式求解"
+    assert solution.key_move == "先找出條件，再列方程式。"
+    assert solution.pattern_guide is not None
+    assert solution.pattern_guide.recognize == "題目給了數量關係。"
+    assert solution.steps[0].say == "先設未知數"
+    assert solution.problem_text == SOLUTION["problem_text"]
+
+
+async def test_generate_pattern_guide_converts_simplified_reply():
+    simplified = {**PATTERN_GUIDE, "pitfalls": ["漏掉共同的质因数", "取到次方较大的"]}
+    runner = FakeRunner(json.dumps(simplified, ensure_ascii=False))
+
+    guide = await LlmSolver(runner).generate_pattern_guide("因數與倍數", "最大公因數", "")
+
+    assert guide.pitfalls == ["漏掉共同的質因數", "取到次方較大的"]
 
 
 async def test_solve_returns_validated_solution():

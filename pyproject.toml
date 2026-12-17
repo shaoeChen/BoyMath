@@ -21,6 +21,7 @@ dependencies = [
     "python-dotenv>=1.2",
     "httpx>=0.28",
     "sympy>=1.13",
+    "opencc>=1.4.2",
 ]
 
 [project.urls]

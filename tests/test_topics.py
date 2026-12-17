@@ -117,3 +117,56 @@ def test_known_categories_lists_every_category_with_its_patterns(conn):
 
 def test_known_categories_on_empty_db(conn):
     assert topics.known_categories(conn) == []
+
+
+def test_normalize_converts_simplified_to_traditional():
+    assert topics.normalize("由文字条件列方程式求解") == "由文字條件列方程式求解"
+    assert topics.normalize("台灣只出一題") == "台灣只出一題"
+
+
+def test_resolve_pattern_reuses_traditional_pattern_for_simplified_name(conn):
+    category_id = db.upsert_category(conn, "一元一次方程式")
+    existing = db.upsert_pattern(conn, category_id, "由文字條件列方程式求解")
+
+    assert topics.resolve_pattern(conn, category_id, "由文字条件列方程式求解") == existing
+    assert len(db.list_patterns_by_category(conn, category_id)) == 1
+
+
+def test_resolve_pattern_reuses_traditional_pattern_for_mixed_name(conn):
+    category_id = db.upsert_category(conn, "一元一次方程式")
+    existing = db.upsert_pattern(conn, category_id, "一元一次方程式應用題（年齡問題）")
+
+    assert topics.resolve_pattern(conn, category_id, "一元一次方程式应用題（年龄問題）") == existing
+    assert len(db.list_patterns_by_category(conn, category_id)) == 1
+
+
+def test_resolve_pattern_traditional_name_is_unaffected(conn):
+    category_id = db.upsert_category(conn, "因數與倍數")
+    existing = db.upsert_pattern(conn, category_id, "只看末位數判斷倍數")
+
+    assert topics.resolve_pattern(conn, category_id, "只看末位數判斷倍數") == existing
+    assert db.get_pattern(conn, existing)["name"] == "只看末位數判斷倍數"
+
+
+def test_resolve_pattern_stores_new_simplified_name_as_traditional(conn):
+    category_id = db.upsert_category(conn, "數列")
+
+    pattern_id = topics.resolve_pattern(conn, category_id, "等差数列求和")
+
+    assert db.get_pattern(conn, pattern_id)["name"] == "等差數列求和"
+
+
+def test_resolve_category_matches_simplified_category_name(conn):
+    ids = _categories(conn)
+
+    assert topics.resolve_category(conn, "因数与倍数") == (ids["因數與倍數"], "因數與倍數")
+
+
+def test_resolve_pattern_prefers_traditional_when_simplified_duplicate_exists(conn):
+    category_id = db.upsert_category(conn, "一元一次方程式")
+    db.upsert_pattern(conn, category_id, "由文字条件列方程式求解")
+    traditional = db.upsert_pattern(conn, category_id, "由文字條件列方程式求解")
+
+    assert topics.resolve_pattern(conn, category_id, "由文字条件列方程式求解") == traditional
+    assert topics.resolve_pattern(conn, category_id, "由文字條件列方程式求解") == traditional
+    assert len(db.list_patterns_by_category(conn, category_id)) == 2

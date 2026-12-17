@@ -27,6 +27,7 @@ from app.schema import (
     Solution,
     Step,
 )
+from app.traditional import to_traditional
 
 __all__ = [
     "FakeSolver",
@@ -419,4 +420,7 @@ class LlmSolver:
 
     async def _ask(self, message: str, images: Sequence[ImagePart]) -> str:
         async with self._slots:
-            return await self._runner(message, images)
+            reply = await self._runner(message, images)
+        # 模型偶爾會吐出簡體字；在解析前統一轉成台灣正體，題型名、題型卡、步驟才不會露出簡體，
+        # 題型名也才對得上既有題型（spec 0029）。
+        return to_traditional(reply)

@@ -22,6 +22,7 @@ from app.schema import (
     ReportFacts,
     ReportPattern,
 )
+from app.traditional import to_traditional
 
 BANNED_REPORT_TERMS: tuple[str, ...] = (
     "分數",
@@ -333,7 +334,9 @@ def report_problems(report: ParentReport, facts: ReportFacts) -> str | None:
         return f"practice_more 最多 {len(facts.needs_practice)} 條，只能寫 needs_practice 裡的題型"
     if len(report.next_steps) > len(facts.next_step_candidates):
         return f"next_steps 最多 {len(facts.next_step_candidates)} 條，只能寫 next_step_candidates"
+    # 回覆已轉成正體（spec 0029）；題庫裡留有簡體名稱時，轉換後的寫法也要認得。
     names = facts.names()
+    names |= {to_traditional(name) for name in names}
     text = "\n".join([report.summary, *report.learned, *report.practice_more, *report.next_steps])
     unknown = sorted({name for name in _QUOTED_NAME.findall(text) if name not in names})
     if unknown:

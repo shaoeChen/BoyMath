@@ -8,6 +8,7 @@ import unicodedata
 from difflib import SequenceMatcher
 
 from app import db
+from app.traditional import to_traditional
 
 OTHER_CATEGORY = "其他"
 FUZZY_THRESHOLD = 0.62
@@ -28,8 +29,8 @@ CATEGORY_ALIASES = {
 
 
 def normalize(name: str) -> str:
-    """統一空白與全形字，讓同一個名字的不同寫法比對得到。"""
-    text = unicodedata.normalize("NFKC", name or "")
+    """統一空白、全形字與簡體字，讓同一個名字的不同寫法比對得到。"""
+    text = to_traditional(unicodedata.normalize("NFKC", name or ""))
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -77,12 +78,21 @@ def resolve_category(conn: sqlite3.Connection, raw: str) -> tuple[int, str]:
 
 
 def resolve_pattern(conn: sqlite3.Connection, category_id: int, raw: str) -> int:
-    """同一個大分類內精確或正規化相同就重用；否則建立，不做模糊合併。"""
-    name = (raw or "").strip() or "未命名題型"
+    """同一個大分類內精確或正規化相同就重用；否則以正體名稱建立，不做模糊合併。"""
+    name = to_traditional((raw or "").strip()) or "未命名題型"
     key = normalize(name)
-    for row in db.list_patterns_by_category(conn, category_id):
-        if normalize(row["name"]) == key:
+    matches = [
+        row
+        for row in db.list_patterns_by_category(conn, category_id)
+        if normalize(row["name"]) == key
+    ]
+    # 舊資料可能同時有簡體與正體兩個重複題型（spec 0029 之前建的）；優先回正體那個，
+    # 新題目才不會繼續掛到簡體題型上。
+    for row in matches:
+        if row["name"] == name:
             return int(row["id"])
+    if matches:
+        return int(matches[0]["id"])
     return db.upsert_pattern(conn, category_id, name)
 
 

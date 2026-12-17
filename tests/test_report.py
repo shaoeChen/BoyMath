@@ -7,7 +7,7 @@ from datetime import date, timedelta, timezone
 import pytest
 
 from app import config, db, report
-from app.schema import ParentReport, ReportFacts
+from app.schema import LearnedPattern, ParentReport, ReportFacts
 
 TZ = timezone(timedelta(hours=8))
 WEEK = date(2026, 12, 7)  # 週一
@@ -300,6 +300,23 @@ def test_parent_report_allows_banned_term_inside_pattern_or_category_name():
     named = ParentReport(summary=GOOD_SUMMARY, learned=["「數與式」的分數四則運算又練了一次"])
 
     assert report.report_problems(named, _report_facts()) is None
+
+
+def test_parent_report_accepts_traditional_form_of_simplified_fact_name():
+    # 題庫裡還留著簡體題型名時，模型照抄的名稱會在回覆端被轉成正體，仍要認得。
+    facts = _report_facts().model_copy(
+        update={
+            "learned_patterns": [
+                *_report_facts().learned_patterns,
+                LearnedPattern(
+                    pattern_name="由文字条件列方程式求解", category_name="數與式", accepted_count=1
+                ),
+            ]
+        }
+    )
+    named = ParentReport(summary=GOOD_SUMMARY, learned=["這週新學會「由文字條件列方程式求解」"])
+
+    assert report.report_problems(named, facts) is None
 
 
 def test_parent_report_summary_must_have_three_to_five_sentences():

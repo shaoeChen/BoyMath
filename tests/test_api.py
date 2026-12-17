@@ -4,6 +4,7 @@
 """
 
 import asyncio
+import json
 from collections.abc import Iterator, Sequence
 from datetime import date, timedelta
 from pathlib import Path
@@ -12,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import config, db, images
-from app.agent.service import FakeSolver, LlmNotConfiguredError, SolverError
+from app.agent.service import FakeSolver, LlmNotConfiguredError, LlmSolver, SolverError
 from app.deps import get_solver
 from app.main import app
 from app.schema import PatternGuide
@@ -962,6 +963,73 @@ def test_upload_passes_known_categories_to_solver(tmp_path: Path, monkeypatch: p
     known = calls[0][2]
     assert ("因數與倍數", []) in known
     assert ("指數", ["指數律"]) in known
+
+
+def test_upload_with_simplified_pattern_name_reuses_existing_pattern(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """模型回簡體題型名時，要對到既有的正體題型，不能多開一個重複題型（spec 0029）。"""
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "test.db")
+    monkeypatch.setattr(config, "IMAGE_DIR", tmp_path / "images")
+    reply = json.dumps(
+        {
+            "problem_text": "小明比小華大 3 岁，两人年龄和是 25 岁，小明几岁？",
+            "final_answer": "14",
+            "category_name": "一元一次方程式",
+            "pattern_name": "由文字条件列方程式求解",
+            "key_move": "设小华 x 岁，把条件写成方程式。",
+            "pattern_guide": {
+                "recognize": "题目用文字给出数量关系。",
+                "moves": ["设未知数", "列式", "解方程"],
+                "tool": "线段图",
+                "pitfalls": ["设错对象", "忘记验算"],
+                "check": "代回题目条件检查。",
+            },
+            "questions": [
+                {"ask": "要设谁为 x？", "answer": "设小华 x 岁。"},
+                {"ask": "小明几岁怎么表示？", "answer": "x + 3 岁。"},
+                {"ask": "年龄和怎么列式？", "answer": "x + (x+3) = 25，x = 11，小明 14 岁。"},
+            ],
+            "steps": [
+                {"no": 1, "say": "设未知数", "why": "把文字变成式子", "math": "x + (x+3) = 25"},
+                {"no": 2, "say": "解方程", "why": "求出 x", "math": "x = 11"},
+            ],
+        },
+        ensure_ascii=False,
+    )
+
+    async def runner(message, images):
+        return reply
+
+    app.dependency_overrides[get_solver] = lambda: LlmSolver(runner)
+    try:
+        with TestClient(app) as test_client:
+            _create_category(test_client, "一元一次方程式")
+            conn = db.connect(config.DB_PATH)
+            try:
+                category_id = conn.execute(
+                    "SELECT id FROM problem_type WHERE name = ?", ("一元一次方程式",)
+                ).fetchone()["id"]
+                existing = db.upsert_pattern(conn, category_id, "由文字條件列方程式求解")
+            finally:
+                conn.close()
+            response = test_client.post(
+                "/api/problems", files={"image": ("problem.png", PNG_BYTES, "image/png")}
+            )
+            conn = db.connect(config.DB_PATH)
+            try:
+                patterns = db.list_patterns_by_category(conn, category_id)
+            finally:
+                conn.close()
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["pattern_id"] == existing
+    assert body["pattern_name"] == "由文字條件列方程式求解"
+    assert body["pattern_guide"]["recognize"] == "題目用文字給出數量關係。"
+    assert [row["name"] for row in patterns] == ["由文字條件列方程式求解"]
 
 
 def test_practice_records_agent_call(client: TestClient):

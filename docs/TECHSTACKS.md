@@ -17,6 +17,7 @@
 - 套件管理：`uv`。`pyproject.toml` 鎖定版本，`uv sync` 安裝。
 - lint 與格式化：`ruff check` + `ruff format`，設定寫在 `pyproject.toml`。
 - 測試：`pytest`，測試放在 `tests/`。
+- 簡繁轉換：`opencc`（官方 OpenCC 的 Python 綁定，Apache-2.0，附預編譯 wheel 與字典）。模型回覆與名稱比對用 `s2tw` 加「簡體證據」判斷，不用 `s2twp`（會改寫正體用詞），理由見 [spec 0029](specs/0029-模型簡體字轉正體.md)。升級後若 `tests/test_traditional.py` 的字表比對失敗，要重抄 `app/traditional.py` 的 `SHARED_CHARS`。
 
 指令：
 
