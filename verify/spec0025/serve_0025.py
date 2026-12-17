@@ -40,7 +40,7 @@ LADDER = {
         {"from": "A", "to": "B", "text": "3"},
         {"from": "B", "to": "C", "text": "x+3"},
         {"from": "C", "to": "D", "text": "3x-5"},
-        {"from": "A", "to": "F", "text": "5"},
+        {"from": "A", "to": "F", "text": "8"},
     ],
 }
 
@@ -85,7 +85,7 @@ class FigureFakeSolver(FakeSolver):
                 no=1,
                 problem_text="如圖，L 形階梯 ABCDEF 的邊長如標示，求周長。",
                 tip="把外框每條邊加起來",
-                answer="4x+14",
+                answer="4x+17",
                 figure=Figure.model_validate(LADDER),
             ),
             PracticeItem(

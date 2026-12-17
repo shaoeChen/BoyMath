@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import re
+import statistics
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
@@ -33,6 +34,7 @@ __all__ = [
     "right_angle_vertices",
     "shaded_area",
     "verification_notes",
+    "verify_scale_consistency",
     "verify_practice_item",
 ]
 
@@ -179,6 +181,74 @@ def right_angle_vertices(figure: Figure) -> list[str]:
     return found
 
 
+def _edge_length(figure: Figure, from_id: str, to_id: str) -> float:
+    """兩頂點之間的歐氏距離。"""
+    points = _points_map(figure)
+    first, second = points[from_id], points[to_id]
+    return math.hypot(second.x - first.x, second.y - first.y)
+
+
+def _numeric_scale_ratios(figure: Figure) -> list[tuple[str, str, str, float]]:
+    """收純數值且為正的邊標籤，回 (from_id, to_id, text, 座標長度/數值)。"""
+    ratios: list[tuple[str, str, str, float]] = []
+    for label in figure.edge_labels:
+        expr = parse_expression(label.text)
+        if expr is None or expr.free_symbols:
+            continue
+        value = _numeric_value(expr)
+        if value is None or value <= 0:
+            continue
+        length = _edge_length(figure, label.from_id, label.to)
+        ratios.append((label.from_id, label.to, label.text, length / value))
+    return ratios
+
+
+def _rectangle_opposite_sides_verdict(figure: Figure, problem_text: str) -> FigureVerdict | None:
+    """長方形外框的對邊座標長度必須相等；非四邊形或非長方形回 None。"""
+    outline = outline_polygon(figure)
+    if outline is None or len(outline.points) != config.FIGURE_RECTANGLE_POINT_COUNT:
+        return None
+    if (
+        "長方形" not in problem_text
+        and len(right_angle_vertices(figure)) != config.FIGURE_RECTANGLE_POINT_COUNT
+    ):
+        return None
+    ids = outline.points
+    pairs = [((ids[0], ids[1]), (ids[2], ids[3])), ((ids[1], ids[2]), (ids[3], ids[0]))]
+    for (a1, a2), (b1, b2) in pairs:
+        first = _edge_length(figure, a1, a2)
+        second = _edge_length(figure, b1, b2)
+        largest = max(first, second)
+        if largest > 0 and abs(first - second) / largest > config.FIGURE_SCALE_TOLERANCE:
+            return FigureVerdict(
+                "mismatch",
+                f"長方形對邊 {a1}→{a2} 與 {b1}→{b2} 在圖上的座標長度不一致"
+                f"（{first:g} 與 {second:g}）",
+            )
+    return FigureVerdict("ok")
+
+
+def verify_scale_consistency(figure: Figure, problem_text: str = "") -> FigureVerdict:
+    """檢查配圖座標與已知數字標籤、長方形對邊是否成比例一致。"""
+    rectangle = _rectangle_opposite_sides_verdict(figure, problem_text)
+    if rectangle is not None and rectangle.status == "mismatch":
+        return rectangle
+    ratios = _numeric_scale_ratios(figure)
+    if len(ratios) < config.FIGURE_MIN_NUMERIC_LABELS:
+        return FigureVerdict("unverifiable", "圖上可對照的數字邊標籤不足 2 個")
+    median = statistics.median(ratio for _, _, _, ratio in ratios)
+    if median <= 0:
+        return FigureVerdict("unverifiable", "圖上數字邊標籤的座標長度為 0，無法檢查比例")
+    for from_id, to_id, text, ratio in ratios:
+        if abs(ratio - median) / median > config.FIGURE_SCALE_TOLERANCE:
+            return FigureVerdict(
+                "mismatch",
+                f"邊標籤 {from_id}→{to_id}={text} 在圖上的座標長度比例（{ratio:g}）"
+                f"與其他已知數字（{median:g}）不一致",
+            )
+    return FigureVerdict("ok")
+
+
 def _numeric_value(expr: sp.Expr) -> float | None:
     """純數值運算式轉成 float；含符號回 None。"""
     if expr.free_symbols:
@@ -280,9 +350,12 @@ def verification_notes(items: Sequence[PracticeItem]) -> list[str]:
 
 
 def verify_practice_item(item: PracticeItem) -> FigureVerdict:
-    """驗證一題的配圖與答案是否一致；沒有 figure 的題回 ok、不進入驗證。"""
+    """驗證一題的配圖比例與答案是否一致；沒有 figure 的題回 ok、不進入驗證。"""
     if item.figure is None:
         return FigureVerdict("ok")
+    scale = verify_scale_consistency(item.figure, item.problem_text)
+    if scale.status == "mismatch":
+        return scale
     answer = parse_expression(item.answer)
     if answer is None:
         return FigureVerdict("unverifiable", "答案無法解析成運算式")

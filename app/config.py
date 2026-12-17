@@ -73,6 +73,11 @@ PRACTICE_PROMPT_MAX_EXAMPLES = 2
 # 題目配圖（spec 0025）：邊標籤字串過長視為模型輸出不合格。
 FIGURE_EDGE_LABEL_MAX_CHARS = 24
 FIGURE_ANSWER_TOLERANCE = 1e-6
+# 圖上已知數字邊標籤的座標比例尺允許的相對誤差（spec 0027）。
+FIGURE_SCALE_TOLERANCE = 0.05
+# 長方形外框頂點數與比例檢查所需的最少已知數字標籤數。
+FIGURE_RECTANGLE_POINT_COUNT = 4
+FIGURE_MIN_NUMERIC_LABELS = 2
 
 # 家長報告（spec 0024）。重寫一次很正常，合計到門檻才算「需要多一點練習」。
 NEEDS_PRACTICE_REDO_THRESHOLD = 2

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Geometry figure scale check: pure numeric edge labels are checked against a single figure-wide scale factor (median of coordinate length / label value, 5% tolerance `FIGURE_SCALE_TOLERANCE = 0.05`); rectangle outlines must also have equal opposite sides. A mismatch is sent back once for regeneration with the specific mismatching label.
 - Pattern-grounded practice generation: `prompts.practice_prompt` now accepts the pattern's existing example problems (`problem_text` + `answer`, capped at `PRACTICE_PROMPT_MAX_EXAMPLES = 2`) and the pattern guide, and instructs the model to keep the example's structure, phrasing and answer form (e.g. an unknown `x` with "express in terms of x") instead of free-forming from the pattern name alone; falls back to name (and guide) when a pattern has no examples.
 - Frontend lint: `eslint` (flat config in `eslint.config.js`, run with `npm run lint`) enforces the frontend coding standards for event handlers, `innerHTML`, KaTeX `throwOnError: false`, and rich-text fields; CI runs it in a new `frontend-lint` job.
 - Parent marks on practice log items: "redo" (count, with a −1 undo) and "needed help" (toggle), stored as `practice_item.redo_count` and `practice_item.assisted`; unaccepting an item keeps them.
@@ -16,6 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Practice answer checking for figures: shoe-lace polygon area and edge-label perimeter (via `sympy`) are recomputed and compared with the model answer; a mismatch is sent back once for regeneration, while quantities that cannot be recomputed (e.g. areas with `x`) are skipped and noted in `agent_call`. New dependency `sympy>=1.13`.
 - Bundle format version 2 carries an optional per-problem `figure`; version 1 bundles still import.
 - `LLM_TIMEOUT_SECONDS` environment variable (default 120) so slow local models on CPU can wait longer; invalid values fall back to 120 with a logged warning.
+
+### Fixed
+
+- Practice figures now keep coordinates proportional to known numeric edge labels and rectangle opposite sides equal (prompt rules updated); labels with `x` or unlabelled edges are never judged mismatched.
 
 ## [0.2.0] - 2026-12-10
 

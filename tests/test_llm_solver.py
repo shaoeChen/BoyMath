@@ -490,6 +490,60 @@ GEOMETRY_PRACTICE = {
 
 WRONG_AREA_PRACTICE = {"items": [dict(GEOMETRY_PRACTICE["items"][0], answer="10")]}
 
+SCALE_WRONG_PRACTICE = {
+    "items": [
+        {
+            "no": 1,
+            "problem_text": (
+                "如圖，ABCD 是長方形，AB = x + 7，BC = 10。E 在 AB 上，且 AE = 4；"
+                "F 在 BC 上，且 BF = 3。求三角形 DEF 的面積是多少平方單位？（以含 x 的式子表示）"
+            ),
+            "tip": "用長方形面積扣掉三個三角形",
+            "answer": "5x+21 平方單位",
+            "figure": {
+                "points": [
+                    {"id": "A", "x": 0, "y": 0},
+                    {"id": "B", "x": 12, "y": 0},
+                    {"id": "C", "x": 12, "y": 10},
+                    {"id": "D", "x": 0, "y": 10},
+                    {"id": "E", "x": 5, "y": 0},
+                    {"id": "F", "x": 12, "y": 3},
+                ],
+                "polygons": [
+                    {"points": ["A", "B", "C", "D"], "style": "outline"},
+                    {"points": ["D", "E", "F"], "style": "hatch"},
+                ],
+                "edge_labels": [
+                    {"from": "A", "to": "E", "text": "4"},
+                    {"from": "A", "to": "B", "text": "x+7"},
+                    {"from": "B", "to": "F", "text": "3"},
+                    {"from": "B", "to": "C", "text": "10"},
+                    {"from": "A", "to": "D", "text": "10"},
+                ],
+            },
+        }
+    ]
+}
+
+SCALE_FIXED_PRACTICE = {
+    "items": [
+        {
+            **SCALE_WRONG_PRACTICE["items"][0],
+            "figure": {
+                **SCALE_WRONG_PRACTICE["items"][0]["figure"],
+                "points": [
+                    {"id": "A", "x": 0, "y": 0},
+                    {"id": "B", "x": 10, "y": 0},
+                    {"id": "C", "x": 10, "y": 10},
+                    {"id": "D", "x": 0, "y": 10},
+                    {"id": "E", "x": 4, "y": 0},
+                    {"id": "F", "x": 10, "y": 3},
+                ],
+            },
+        }
+    ]
+}
+
 
 async def test_practice_retries_when_answer_disagrees_with_figure():
     runner = FakeRunner(
@@ -503,6 +557,20 @@ async def test_practice_retries_when_answer_disagrees_with_figure():
     assert items[0].figure is not None
     assert "第 1 題無法驗證" not in runner.calls[1][0]
     assert "不一致" in runner.calls[1][0]
+    assert len(runner.calls) == 2
+
+
+async def test_practice_retries_when_figure_scale_disagrees_with_numeric_labels():
+    runner = FakeRunner(
+        json.dumps(SCALE_WRONG_PRACTICE, ensure_ascii=False),
+        json.dumps(SCALE_FIXED_PRACTICE, ensure_ascii=False),
+    )
+
+    items = await LlmSolver(runner).generate_practice("長方形內的斜三角形", 1)
+
+    assert items[0].answer == "5x+21 平方單位"
+    assert "A→E=4" in runner.calls[1][0]
+    assert "比例" in runner.calls[1][0]
     assert len(runner.calls) == 2
 
 
@@ -529,6 +597,8 @@ def test_practice_prompt_contains_figure_rules():
     assert "edge_labels" in text
     assert "outline" in text and "hatch" in text
     assert "不要輸出 SVG" in text
+    assert "同一個比例尺" in text
+    assert "長方形對邊" in text
 
 
 def test_practice_prompt_includes_examples_and_keeps_unknown_structure():

@@ -611,6 +611,27 @@ uff format --check . 全過。
 
 - `uv run pytest -q`：264 passed；`uv run ruff check .`、`uv run ruff format --check .` 全過。
 
+## spec 0027：圖與數字比例一致驗證
+
+- 完成日期：2026-12-17
+- 來源：[spec 0027：圖與數字比例一致驗證](specs/0027-圖與數字比例一致驗證.md)（7 個工作項目全部完成；源自 owner 2026-12-17 抓到 `practice_item` id=10 的圖比例錯誤）
+- 相關 spec：[spec 0025：幾何題配圖](specs/0025-幾何題配圖.md)（答案重算與退回流程沿用）、[spec 0026：類題出題接地於題型範例](specs/0026-類題出題接地於題型範例.md)
+
+### 內容摘要
+
+- owner 抓到 id=10：題目已知 AD=BC=10、AE=4、AB=x+7，模型卻把 AB 畫成 12、AE 畫成 5，圖看起來像正方形且 AE 比 EB 大；spec 0025 的驗證因答案含 `x` 直接跳過，抓不到這種圖錯。
+- `app/figure.py` 新增 `verify_scale_consistency(figure, problem_text)`：純數值邊標籤算 `ratio = 座標歐氏長度 / 標籤數值`，與所有數值標籤的中位數 `k` 比對，`|ratio - k| / k > FIGURE_SCALE_TOLERANCE`（0.05）判 `mismatch`；長方形外框（4 頂點且題目含「長方形」或四頂點直角）另檢查對邊座標長度相等；含 `x` 與未標的邊不判 mismatch；數值標籤少於 2 個判 `unverifiable`。`verify_practice_item` 開頭先跑比例檢查，`mismatch` 立即退回（含 `x` 面積題也先擋）；其餘沿用 spec 0025 流程，兩次不符仍丟 `SolverError`。
+- `app/config.py` 新增 `FIGURE_SCALE_TOLERANCE = 0.05`、`FIGURE_RECTANGLE_POINT_COUNT = 4`、`FIGURE_MIN_NUMERIC_LABELS = 2`。
+- `app/agent/prompts.py` figure 規則補：同一張圖的已知數字共用同一比例尺、座標長度比例與標籤數字一致、長方形對邊座標等長、未知（含 `x`）或未標的邊不可與已知數字矛盾。
+- spec 0025 實例 1（L 形階梯 A→F 標 5 但座標長 8）只是示意座標；`tests/test_figure.py` 的 `LADDER_FIGURE` 與 `verify/spec0025/serve_0025.py` 的示範資料把 A→F 標籤改「8」、周長答案改「4x+17」，spec 0025 §2.3 加註。
+- 測試：`tests/test_figure.py` 新增 id=10 mismatch（detail「邊標籤 A→E=4 在圖上的座標長度比例（1.25）與其他已知數字（1）不一致」）、正確比例版、含 x 不誤判、少於 2 個數值標籤 unverifiable、非長方形不誤判、長方形對邊不等長 mismatch；`tests/test_llm_solver.py` 新增比例不符退回一次後通過的測試與 prompt 關鍵字斷言。
+- 實際用 `data/boymath.db` 跑：id=10 為 `mismatch`；id=4–9 含 x 面積題為 `unverifiable`；id=1–3 純數字題為 `ok`。
+
+### 最終驗證
+
+- `uv run pytest -q`：359 passed, 1 warning（既有 StarletteDeprecationWarning）；`uv run ruff check .` 全過、`uv run ruff format --check .` 104 files already formatted、`npm run lint`（eslint --max-warnings=0）全過。
+- 未動 `data/boymath.db`；未 push／merge／開 PR。
+
 ## spec 0026：類題出題接地於題型範例
 
 - 完成日期：2026-12-17
