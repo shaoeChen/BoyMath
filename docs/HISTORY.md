@@ -1,5 +1,25 @@
 # 已完成工作
 
+## spec 0028：類題匯出分享包
+
+- 完成日期：2026-12-17
+- 來源：[spec 0028：類題匯出分享包](specs/0028-類題匯出分享包.md)（源自 owner 2026-12-17 指定需求）
+- 相關決策：無新增 ADR（沿用 spec 0012 分享包格式）
+
+### 內容摘要
+
+- `GET /api/export?practice_set_id=N` 把練習組打包成 `boymath-bundle`：類題依 `pattern_id` 歸入題型與大分類，`pattern_id` NULL 或題型已刪除歸「未分類／匯入的類題」；`steps: []`、`thinking: null`、`tip` 選填、`figure` 照搬；`scope = {"kind": "practice_set", "name": "#N 練習組"}`。
+- `app/schema.py`：`BundleScope.kind` 加 `"practice_set"`；`BundleProblem` 加 `tip`、`steps` 的 `min_length` 改 0；`ProblemDetail` 加 `tip`。
+- `app/db.py`：`problem` 表加 `tip TEXT`（`_add_column_if_missing`）；`list_problems_by_pattern` 讀 `tip`；`import_bundle` 寫 `tip`。
+- `app/bundle.py`：`to_import_payload` 帶 `tip`；`build_bundle_from_practice_set(conn, set_id)`。
+- `app/routers/bundles.py`：三個 scope 互斥檢查（400 `invalid_scope`）、`set_not_found` 404；`app/routers/categories.py` 回傳 `tip`。
+- `app/static/app.js`：練習結果與練習紀錄頁加「分享」按鈕；題庫題目卡顯示提示。
+- 文件：spec 0028、CHANGELOG、STRUCTURE、HISTORY。
+
+### 最終驗證
+
+- `uv run pytest -q`：364 passed；`uv run ruff check .`、`uv run ruff format --check .`、`npm run lint` 全過。
+
 ## spec 0001：MVP（拍題、解題動畫、題型歸檔、考前複習）
 
 - 完成日期：2026-11-25

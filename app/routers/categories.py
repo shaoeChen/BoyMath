@@ -85,6 +85,7 @@ def get_category(conn: DbConn, category_id: int) -> CategoryDetail:
                     id=problem["id"],
                     problem_text=problem["problem_text"],
                     answer=problem["answer"],
+                    tip=problem["tip"],
                     key_move=key_move,
                     questions=questions,
                     steps=[

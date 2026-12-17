@@ -37,15 +37,23 @@ def export_bundle(
     conn: DbConn,
     category_id: int | None = None,
     pattern_id: int | None = None,
+    practice_set_id: int | None = None,
 ) -> Response:
-    """把一個大分類或一個題型下載成分享包。"""
-    if (category_id is None) == (pattern_id is None):
+    """把一個大分類、一個題型或一個練習組下載成分享包。"""
+    scopes = (category_id, pattern_id, practice_set_id)
+    provided = sum(1 for scope in scopes if scope is not None)
+    if provided != 1:
         raise HTTPException(status_code=400, detail={"reason": "invalid_scope"})
 
-    package = bundle.build_bundle(conn, category_id=category_id, pattern_id=pattern_id)
-    if package is None:
-        reason = "category_not_found" if category_id is not None else "pattern_not_found"
-        raise HTTPException(status_code=404, detail={"reason": reason})
+    if practice_set_id is not None:
+        package = bundle.build_bundle_from_practice_set(conn, practice_set_id)
+        if package is None:
+            raise HTTPException(status_code=404, detail={"reason": "set_not_found"})
+    else:
+        package = bundle.build_bundle(conn, category_id=category_id, pattern_id=pattern_id)
+        if package is None:
+            reason = "category_not_found" if category_id is not None else "pattern_not_found"
+            raise HTTPException(status_code=404, detail={"reason": reason})
 
     payload = json.dumps(package, ensure_ascii=False, indent=2).encode("utf-8")
     return Response(

@@ -274,6 +274,7 @@ class ProblemDetail(BaseModel):
     id: int
     problem_text: str
     answer: str
+    tip: str | None = None
     key_move: str | None = None
     questions: list[Question] = Field(default_factory=list)
     steps: list[Step]
@@ -552,7 +553,7 @@ class WeeklyReportResponse(BaseModel):
 class BundleScope(BaseModel):
     """分享包描述自己裝了什麼；只供人看，不參與合併。"""
 
-    kind: Literal["category", "pattern"]
+    kind: Literal["category", "pattern", "practice_set"]
     name: str = Field(min_length=1)
 
 
@@ -561,8 +562,9 @@ class BundleProblem(BaseModel):
 
     problem_text: str = Field(min_length=1)
     answer: str = Field(min_length=1)
+    tip: str | None = None
     thinking: Thinking | None = None
-    steps: list[Step] = Field(min_length=1)
+    steps: list[Step] = Field(min_length=0)
     created_at: str | None = None
     figure: Figure | None = None
 

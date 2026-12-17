@@ -142,6 +142,7 @@ def to_import_payload(package: Bundle) -> list[dict[str, Any]]:
                         {
                             "problem_text": problem.problem_text,
                             "answer": problem.answer,
+                            "tip": problem.tip,
                             "thinking_json": (
                                 problem.thinking.model_dump_json() if problem.thinking else None
                             ),
@@ -170,3 +171,81 @@ def _created_at(value: str | None, fallback: str) -> str:
     except ValueError:
         return fallback
     return value
+
+
+UNCATEGORIZED_CATEGORY = "未分類"
+UNCATEGORIZED_PATTERN = "匯入的類題"
+
+
+def build_bundle_from_practice_set(
+    conn: sqlite3.Connection,
+    set_id: int,
+) -> dict[str, Any] | None:
+    """把一個練習組的類題打包成分享包；練習組不存在或沒有類題就回 None。
+
+    類題的解題步驟不落地，所以 `steps` 是空陣列、`thinking` 是 null；
+    題型不存在（pattern_id 為 NULL 或題型已刪除）時歸入「未分類」。
+    """
+    practice_set = db.get_practice_set(conn, set_id)
+    if practice_set is None:
+        return None
+
+    items = db.list_practice_items(conn, set_id)
+    if not items:
+        return None
+
+    created_at = practice_set["created_at"]
+
+    by_category: dict[str, dict[str, dict[str, Any]]] = {}
+    for item in items:
+        pattern_id = item["pattern_id"]
+        category_name: str | None = None
+        pattern_name: str | None = None
+        guide = None
+        if pattern_id is not None:
+            pattern = db.get_pattern(conn, pattern_id)
+            if pattern is not None:
+                category_name = pattern["category_name"]
+                pattern_name = pattern["name"]
+                guide = parse_pattern_guide(pattern["guide_json"])
+        if category_name is None or pattern_name is None:
+            category_name = UNCATEGORIZED_CATEGORY
+            pattern_name = UNCATEGORIZED_PATTERN
+            guide = None
+
+        patterns = by_category.setdefault(category_name, {})
+        entry = patterns.get(pattern_name)
+        if entry is None:
+            entry = {
+                "name": pattern_name,
+                "guide": guide.model_dump() if guide is not None else None,
+                "problems": [],
+            }
+            patterns[pattern_name] = entry
+
+        problem: dict[str, Any] = {
+            "problem_text": item["problem_text"],
+            "answer": item["answer"],
+            "thinking": None,
+            "steps": [],
+            "created_at": created_at,
+        }
+        if item["tip"]:
+            problem["tip"] = item["tip"]
+        figure = parse_figure(item["figure_json"])
+        if figure is not None:
+            problem["figure"] = figure.model_dump(by_alias=True)
+        entry["problems"].append(problem)
+
+    categories = [
+        {"name": category_name, "patterns": list(patterns.values())}
+        for category_name, patterns in by_category.items()
+    ]
+
+    return {
+        "format": config.BUNDLE_FORMAT,
+        "format_version": config.BUNDLE_FORMAT_VERSION,
+        "exported_at": db.utc_now(),
+        "scope": {"kind": "practice_set", "name": f"#{set_id} 練習組"},
+        "categories": categories,
+    }

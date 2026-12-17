@@ -1373,6 +1373,9 @@ function renderProblemCard(problem, options = {}) {
     head.appendChild(remove);
   }
   card.appendChild(head);
+  if (problem.tip) {
+    card.appendChild(renderRichText(el('p', 'text-sm text-muted mt-2'), `提示：${problem.tip}`));
+  }
   if (problem.figure) renderFigureInto(card, problem.figure);
   if (options.onRetype) {
     const box = el('details', 'mb-2');
@@ -2397,7 +2400,11 @@ function renderPracticeLogSet(set) {
 
   const body = el('div', 'practice-log-set-body hidden');
   const toolbar = el('div', 'practice-log-set-toolbar');
-  toolbar.append(el('span', 'practice-print-id', `練習組 #${set.id}`), createPrintControls(set));
+  toolbar.append(
+    el('span', 'practice-print-id', `練習組 #${set.id}`),
+    shareButton(`/api/export?practice_set_id=${set.id}`),
+    createPrintControls(set),
+  );
   body.appendChild(toolbar);
   set.items.forEach((item) =>
     body.appendChild(renderPracticeLogItem(set, item, refreshProgress)),
@@ -2884,6 +2891,7 @@ function renderPracticeResult(set) {
   const tools = el('div', 'practice-result-tools');
   tools.append(
     el('span', 'practice-badge', mixed ? `${patterns.length} 題型` : `${set.items.length} 題`),
+    shareButton(`/api/export?practice_set_id=${set.id}`),
   );
   const change = el('button', 'practice-change', '換題型');
   change.type = 'button';

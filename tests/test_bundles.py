@@ -499,3 +499,91 @@ def test_bundle_rejects_invalid_figure(client: TestClient):
     assert response.status_code == 400
     assert response.json()["detail"]["reason"] == "invalid_bundle"
     assert client.get("/api/categories").json() == []
+
+
+# ---------- 練習組匯出 ----------
+
+
+def _seed_practice_set(conn: sqlite3.Connection) -> int:
+    """寫入一個練習組，裡面兩道類題分屬兩個題型。"""
+    category_id, pattern_id, _ = _seed(conn)
+    other_pattern_id = db.upsert_pattern(conn, category_id, "另一個題型")
+    return db.create_practice_set(
+        conn,
+        pattern_id=None,
+        category_id=None,
+        items=[
+            (1, "一袋糖果的 2/3 是 12 顆，這袋糖果有幾顆？", "先求 1/3", "18 顆", pattern_id, None),
+            (2, "一段路的 3/5 是 15 公里，這段路有多長？", None, "25 公里", other_pattern_id, None),
+        ],
+    )
+
+
+def test_export_practice_set_packages_items_by_pattern(client: TestClient):
+    with _connect() as conn:
+        set_id = _seed_practice_set(conn)
+
+    response = client.get("/api/export", params={"practice_set_id": set_id})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["scope"] == {"kind": "practice_set", "name": f"#{set_id} 練習組"}
+    patterns = {p["name"]: p for p in body["categories"][0]["patterns"]}
+    assert set(patterns) == {"部分的部分", "另一個題型"}
+    first = patterns["部分的部分"]["problems"][0]
+    assert first["problem_text"].startswith("一袋糖果")
+    assert first["answer"] == "18 顆"
+    assert first["tip"] == "先求 1/3"
+    assert first["steps"] == []
+    assert first["thinking"] is None
+    assert patterns["部分的部分"]["guide"] == GUIDE
+    assert "tip" not in patterns["另一個題型"]["problems"][0]
+
+
+def test_export_practice_set_unknown_returns_404(client: TestClient):
+    response = client.get("/api/export", params={"practice_set_id": 999})
+
+    assert response.status_code == 404
+    assert response.json()["detail"]["reason"] == "set_not_found"
+
+
+def test_export_practice_set_rejects_mixed_scopes(client: TestClient):
+    response = client.get("/api/export", params={"category_id": 1, "practice_set_id": 1})
+
+    assert response.status_code == 400
+    assert response.json()["detail"]["reason"] == "invalid_scope"
+
+
+def test_export_practice_set_uncategorized_when_pattern_missing(client: TestClient):
+    with _connect() as conn:
+        set_id = _seed_practice_set(conn)
+        conn.execute(
+            "UPDATE practice_item SET pattern_id = NULL WHERE practice_set_id = ?", (set_id,)
+        )
+        conn.commit()
+
+    body = client.get("/api/export", params={"practice_set_id": set_id}).json()
+
+    category = body["categories"][0]
+    assert category["name"] == "未分類"
+    assert category["patterns"][0]["name"] == "匯入的類題"
+    assert len(category["patterns"][0]["problems"]) == 2
+
+
+def test_import_practice_set_bundle_keeps_tip(client: TestClient):
+    with _connect() as conn:
+        set_id = _seed_practice_set(conn)
+
+    exported = client.get("/api/export", params={"practice_set_id": set_id}).json()
+    with _connect() as conn:
+        conn.execute("DELETE FROM problem")
+        conn.commit()
+    response = _import(client, exported)
+
+    assert response.status_code == 200
+    assert response.json()["problems_added"] == 2
+    categories = client.get("/api/categories").json()
+    assert len(categories) == 1
+    detail = client.get(f"/api/categories/{categories[0]['id']}").json()
+    problems = {p["problem_text"]: p for pattern in detail["patterns"] for p in pattern["problems"]}
+    assert problems["一袋糖果的 2/3 是 12 顆，這袋糖果有幾顆？"]["tip"] == "先求 1/3"

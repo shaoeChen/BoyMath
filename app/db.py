@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS problem (
   answer       TEXT NOT NULL,
   type_id      INTEGER NOT NULL REFERENCES problem_type(id),
   pattern_id   INTEGER REFERENCES pattern(id),
+  tip          TEXT,
   thinking_json TEXT,
   figure_json  TEXT,
   created_at   TEXT NOT NULL
@@ -239,6 +240,7 @@ def init_db(conn: sqlite3.Connection) -> None:
     _add_column_if_missing(conn, "problem", "pattern_id", "INTEGER REFERENCES pattern(id)")
     _add_column_if_missing(conn, "problem", "thinking_json", "TEXT")
     _add_column_if_missing(conn, "problem", "figure_json", "TEXT")
+    _add_column_if_missing(conn, "problem", "tip", "TEXT")
     _add_column_if_missing(conn, "solution_step", "why", "TEXT")
     _add_column_if_missing(conn, "practice_set", "pattern_id", "INTEGER REFERENCES pattern(id)")
     _add_column_if_missing(conn, "practice_item", "accepted_at", "TEXT")
@@ -747,14 +749,15 @@ def import_bundle(
                         continue
                     cursor = conn.execute(
                         "INSERT INTO problem (image_path, problem_text, answer, type_id,"
-                        " pattern_id, thinking_json, figure_json, created_at)"
-                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        " pattern_id, tip, thinking_json, figure_json, created_at)"
+                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (
                             config.NO_IMAGE,
                             problem["problem_text"],
                             problem["answer"],
                             category_id,
                             pattern_id,
+                            problem.get("tip"),
                             problem["thinking_json"],
                             problem.get("figure_json"),
                             problem["created_at"],
@@ -810,7 +813,7 @@ def delete_problem(conn: sqlite3.Connection, problem_id: int) -> str | None:
 def list_problems_by_pattern(conn: sqlite3.Connection, pattern_id: int) -> list[sqlite3.Row]:
     """列出某個題型底下的題目。"""
     return conn.execute(
-        "SELECT id, problem_text, answer, thinking_json, figure_json, created_at FROM problem"
+        "SELECT id, problem_text, answer, tip, thinking_json, figure_json, created_at FROM problem"
         " WHERE pattern_id = ? ORDER BY created_at DESC",
         (pattern_id,),
     ).fetchall()
