@@ -4,6 +4,10 @@
 
 給國中生自學數學的網頁應用程式：用 webcam 拍下題目，系統先給題型卡與幾個思考問題，再一步一步演出解題過程；題目按「大分類 → 題型」存起來，考前可以照題型生成類題來練。題型卡掛在題型，不是大分類。
 
+[![觀看 2 分鐘介紹影片](https://img.youtube.com/vi/oYb4jNCercw/maxresdefault.jpg)](https://youtu.be/oYb4jNCercw)
+
+▶ [觀看 2 分鐘介紹影片](https://youtu.be/oYb4jNCercw)
+
 ![首頁](verify/1-home.png)
 
 ## 系統需求

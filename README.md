@@ -4,6 +4,10 @@
 
 A self-hosted math tutor for middle school students. Take a photo of a problem and BoyMath first shows a *pattern card* with a few guiding questions, then walks through the solution one beat at a time. Problems are stored under "category → pattern", and before an exam you can generate similar problems to practise.
 
+[![Watch the 2-minute intro video](https://img.youtube.com/vi/oYb4jNCercw/maxresdefault.jpg)](https://youtu.be/oYb4jNCercw)
+
+▶ [Watch the 2-minute intro](https://youtu.be/oYb4jNCercw) (narration and subtitles in Traditional Chinese)
+
 ![Home screen](verify/1-home.png)
 
 ## Features
