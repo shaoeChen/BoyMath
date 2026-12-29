@@ -7,6 +7,7 @@ const RICH_TEXT_FIELDS = 'problem_text|final_answer|answer|tip|key_move|ask|say|
 const RICH_FIELD = `MemberExpression[property.name=/^(${RICH_TEXT_FIELDS})$/]`;
 const RULE_29 =
   '規則 29：題目、答案、提示、破題句、思考問答可能含 ^ 次方，改用 renderRichText／appendRichText，答案用 renderMath。';
+const RULE_30 = '規則 30：KaTeX 算式一律走 renderKatexMath（會先補指數大括號），不得直接呼叫 katex.render。';
 
 module.exports = [
   { ignores: ['verify/**', 'prototypes/**', '.tmp/**'] },
@@ -62,6 +63,11 @@ module.exports = [
           selector:
             "CallExpression[callee.object.name='katex'][callee.property.name=/^(render|renderToString)$/]:not(:has(Property[key.name='throwOnError'][value.value=false]))",
           message: '規則 23：KaTeX 渲染一律帶 throwOnError: false。',
+        },
+        {
+          selector:
+            "CallExpression[callee.object.name='katex'][callee.property.name=/^(render|renderToString)$/]:not(:has(CallExpression[callee.name='braceExponents']))",
+          message: RULE_30,
         },
       ],
     },

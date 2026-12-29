@@ -51,6 +51,7 @@
 | 24 | 互動元素的最小點擊區 44×44 px，且要有可見的 focus 樣式。 | 人工 review（CSS／視覺規則，`eslint` 管不到） |
 | 25 | 動畫要支援 `prefers-reduced-motion`。 | 人工 review（CSS 規則，`eslint` 管不到） |
 | 29 | 題目、答案、提示、破題句、思考問答與步驟文字可能含 `^` 次方：這些欄位用 `renderRichText`／`appendRichText`，答案走 `renderMath`，不得直接 `textContent`（見 [spec 0017](specs/0017-次方記法顯示修正.md)）。（`no-restricted-syntax`：`textContent =`、`createTextNode(...)`、`el()` 第三個參數裡出現 `problem_text`、`final_answer`、`answer`、`tip`、`key_move`、`ask`、`say`、`why` 欄位就報錯；欄位清單在 `eslint.config.js` 的 `RICH_TEXT_FIELDS`） | lint；新增可能含 `^` 的欄位時，加進 `RICH_TEXT_FIELDS` 靠人工 review |
+| 30 | KaTeX 算式（`step.math` 等）一律呼叫 `renderKatexMath`，不得直接呼叫 `katex.render`；`renderKatexMath` 會先 `braceExponents` 補大括號，再帶 `throwOnError: false` 交給 KaTeX（見 [spec 0030](specs/0030-解題步驟次方顯示修正.md)）。（`no-restricted-syntax`：`katex.render`／`katex.renderToString` 參數裡沒有 `braceExponents(...)` 就報錯） | lint；實作與驗證由 `verify/math_text_flow.py` 蓋 |
 
 ## 測試
 

@@ -1,5 +1,25 @@
 # 已完成工作
 
+## spec 0030：解題步驟 `math` 的多位數指數顯示修正
+
+- 完成日期：2026-12-29（使用者遠端驗收通過）
+- 來源：[spec 0030：解題步驟 `math` 的多位數指數顯示修正](specs/0030-解題步驟次方顯示修正.md)（使用者回報：指數律例題出現 `2^100`，正確應是 `2^{100}`）
+- 相關決策：無新增 ADR（顯示層修正，可逆、不動資料）
+
+### 內容摘要
+
+- 根因：`app/static/app.js` 的 `braceExponents` 只在 `renderMath` 被呼叫；`renderStepList`（`app/static/app.js:936`）與 `renderSteps`（`app/static/app.js:971`）直接把 `step.math` 交給 `katex.render`，未補大括號的多位數指數被排成 `2¹00`。
+- `app/static/app.js` 新增 `renderKatexMath(text, node, options)`：先 `braceExponents` 再 `katex.render(..., { throwOnError: false, ...options })`；三處呼叫點（`renderMath`、`renderStepList`、`renderSteps`）改走它，`renderStepList` 維持 display mode。
+- `eslint.config.js` 新增規則 30（`no-restricted-syntax`）：`katex.render`／`katex.renderToString` 參數裡沒有 `braceExponents(...)` 就報錯；`docs/CODING_STANDARDS.md` 補規則 30。
+- `verify/math_text_flow.py`：`PROBLEM.steps` 加 `math: "2^100"`，新增 `check_katex_exponents` 驗證 `renderKatexMath` 的註解與 `<msup>` 指數，畫面檢查 KaTeX 算式數改 3、確認註解為 `2^{100}`。
+- `app/static/index.html` 的 `app.js?v=` 跳號為 `20261228-1`；`CHANGELOG.md`、`TECHSTACKS.md` 同步。
+- 不改 prompt、資料庫與歷史資料（顯示層修正同時涵蓋）；是否在 prompt 要求多位數指數加大括號待使用者決定。
+
+### 最終驗證
+
+- `uv run pytest -q`：393 passed；`uv run ruff check .`、`uv run ruff format --check .`、`npm run lint` 全過。
+- `verify/math_text_flow.py`（搭配 `verify/serve_0017.py`）：8 種記法、5 種 `renderKatexMath` 算式、畫面 21 個上標／3 個 KaTeX 算式全過，無 console error。
+
 ## spec 0029：模型回傳簡體字時轉成台灣正體
 
 - 完成日期：2026-12-17（已實作、待指揮官驗收與 owner 同意後提交）

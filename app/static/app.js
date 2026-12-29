@@ -598,11 +598,16 @@ function braceExponents(text) {
   return text.replace(/\^([+-]?\d{2,})/g, '^{$1}');
 }
 
+function renderKatexMath(text, node, options = {}) {
+  const source = text === null || text === undefined ? '' : String(text);
+  katex.render(braceExponents(source), node, { throwOnError: false, ...options });
+}
+
 function renderMath(text, node) {
   const source = text === null || text === undefined ? '' : String(text);
   node.replaceChildren();
   if (source.includes('\\')) {
-    katex.render(braceExponents(source), node, { throwOnError: false, displayMode: false });
+    renderKatexMath(source, node, { displayMode: false });
   } else {
     appendRichText(node, source);
   }
@@ -933,7 +938,7 @@ function renderStepList(list, steps) {
     }
     if (step.math) {
       const mathBox = el('div', 'mt-2 text-center text-[15px]');
-      katex.render(step.math, mathBox, { throwOnError: false });
+      renderKatexMath(step.math, mathBox);
       row.appendChild(mathBox);
     }
     list.appendChild(row);
@@ -968,7 +973,7 @@ function renderSteps() {
     }
     if (step.math) {
       const mathBox = el('div', 'mt-2 text-center text-[15px]');
-      katex.render(step.math, mathBox, { throwOnError: false, displayMode: false });
+      renderKatexMath(step.math, mathBox, { displayMode: false });
       card.appendChild(mathBox);
     }
     item.append(badge, card);

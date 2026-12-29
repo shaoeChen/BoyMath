@@ -28,7 +28,12 @@ PRACTICE = {
             "tip": "負數的奇偶次方。",
             "answer": "-27",
         },
-        {"no": 4, "problem_text": "已知一光年約 9.46×10^15 公尺", "tip": "科學記號。", "answer": "9.46×10^15"},
+        {
+            "no": 4,
+            "problem_text": "已知一光年約 9.46×10^15 公尺",
+            "tip": "科學記號。",
+            "answer": "9.46×10^15",
+        },
     ],
 }
 
@@ -41,8 +46,14 @@ PROBLEM = {
         {"ask": "10^(n+1) ÷ 10^n 等於多少？", "answer": "10^1。"},
     ],
     "steps": [
-        {"no": 1, "say": "先把指數相減。", "why": "同底數相除指數相減。", "math": "2^{555} \\div 2^{222}"},
+        {
+            "no": 1,
+            "say": "先把指數相減。",
+            "why": "同底數相除指數相減。",
+            "math": "2^{555} \\div 2^{222}",
+        },
         {"no": 2, "say": "算出結果。", "why": "指數相減就是次方相除。", "math": "2^{333}"},
+        {"no": 3, "say": "大到算不完。", "why": "指數律只化簡不展開。", "math": "2^100"},
     ],
 }
 
@@ -100,7 +111,38 @@ def check_cases(page) -> None:
     print(f"ok {len(result)} 種記法")
 
 
+def check_katex_exponents(page) -> None:
+    """驗證 renderKatexMath 會把未加大括號的多位數指數補成大括號，整個排在上標。"""
+    result = page.evaluate(
+        """(texts) => texts.map((tex) => {
+            const node = document.createElement('div');
+            renderKatexMath(tex, node);
+            const annotation = node.querySelector('.katex-mathml annotation');
+            const msup = node.querySelector('msup');
+            return {
+                tex,
+                annotation: annotation ? annotation.textContent : '',
+                exponent: msup && msup.children.length > 1 ? msup.children[1].textContent : '',
+            };
+        })""",
+        ["2^100", "2^{100}", "10^15", "10^-15", "2^2 \\times 3"],
+    )
+    expected = {"2^100": "2^{100}", "2^{100}": "2^{100}", "10^15": "10^{15}", "10^-15": "10^{-15}"}
+    for row in result:
+        want = expected.get(row["tex"])
+        if want is not None and row["annotation"] != want:
+            fail(f"renderKatexMath({row['tex']})：註解 {row['annotation']}，預期 {want}")
+    big = next(row for row in result if row["tex"] == "2^100")
+    if big["exponent"] != "100":
+        fail(f"renderKatexMath(2^100)：上標 {big['exponent']!r}，預期 '100'")
+    neg = next(row for row in result if row["tex"] == "10^-15")
+    if neg["exponent"] != "−15":
+        fail(f"renderKatexMath(10^-15)：上標 {neg['exponent']!r}，預期 '−15'")
+    print(f"ok renderKatexMath：{len(result)} 種算式，多位數指數整個在上標")
+
+
 def check_screens(page) -> None:
+    """驗證題目、答案、解題步驟的畫面：上標、KaTeX 算式與 2^100 的大括號。"""
     page.evaluate(
         """([practice, problem]) => {
             const box = document.createElement('div');
@@ -127,6 +169,11 @@ def check_screens(page) -> None:
                     .filter((n) => n.textContent.includes('^')),
                 sups: [...box.querySelectorAll('sup')].map((n) => n.textContent),
                 katex: box.querySelectorAll('.katex').length,
+                annotations: Array.from(
+                    box.querySelectorAll('.katex-mathml annotation'),
+                    (n) => n.textContent,
+                ),
+                expected_katex: 3,
             };
         }"""
     )
@@ -134,8 +181,10 @@ def check_screens(page) -> None:
         fail(f"畫面還有 ^：{[n.textContent for n in info['carets']]}")
     if "17" not in info["sups"] or "555" not in info["sups"]:
         fail(f"缺少預期的上標：{info['sups']}")
-    if info["katex"] != 2:
-        fail(f"KaTeX 算式數量 {info['katex']}，預期 2")
+    if info["katex"] != info["expected_katex"]:
+        fail(f"KaTeX 算式數量 {info['katex']}，預期 {info['expected_katex']}")
+    if "2^{100}" not in info["annotations"]:
+        fail(f"步驟 math 的 2^100 沒有補成大括號：{info['annotations']}")
     print(f"ok 畫面：{len(info['sups'])} 個上標、{info['katex']} 個 KaTeX 算式")
 
 
@@ -148,6 +197,7 @@ def main() -> None:
         page.goto(BASE, wait_until="networkidle")
         page.wait_for_timeout(600)
         check_cases(page)
+        check_katex_exponents(page)
         check_screens(page)
         browser.close()
     if errors:
