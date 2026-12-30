@@ -16,18 +16,19 @@
 10. 註解只寫程式碼看不出來的「為什麼」；長期理由寫 ADR，約束寫測試名稱；不留給下一個 session 的筆記（那些屬於 `PROGRESS.md`）。
 11. 每輪對話結束前回報：本輪更新了哪些文件、待我決定的事項、建議的下一步。
 12. 工作完成後從 `PROGRESS` 移到 `HISTORY` 並附來源 spec 連結；`IDEAS` → `PLANS` → spec 的流轉不重複保留。
+13. 下方連結中以 `@` 開頭的指引，是任務涉及該主題時的閱讀入口：先用 **read 工具**開啟檔案，再動手；讀取範圍以當前任務相關者為限，未讀而做錯視為違規。
 
-## 指向其他文件的連結
+## 指向其他文件的連結（按需讀取）
 
-- 憲章：`@docs/CONSTITUTION.md`
-- 系統與資料夾結構：`@docs/STRUCTURE.md`
-- 技術棧：`@docs/TECHSTACKS.md`
-- 領域詞彙表：`@docs/GLOSSARY.md`
-- 寫法規則：`@docs/CODING_STANDARDS.md`
-- 架構決策紀錄：`@docs/adr/`
-- 實作計畫書：`@docs/specs/`
-- 想法：`@docs/IDEAS.md`
-- 計畫：`@docs/PLANS.md`
-- 進行中工作：`@docs/PROGRESS.md`
-- 已完成工作：`@docs/HISTORY.md`
-- 關鍵洞察：`@docs/INSIGHT.md`
+- 憲章（任何動工前）：`@docs/CONSTITUTION.md`
+- 寫法規則（改程式碼前）：`@docs/CODING_STANDARDS.md`
+- 系統與資料夾結構（改資料夾配置或資料結構時）：`@docs/STRUCTURE.md`
+- 技術棧（動到套件、lint、測試工具時）：`@docs/TECHSTACKS.md`
+- 領域詞彙表（需要詞彙定義、中英對照或要新增詞彙時）：`@docs/GLOSSARY.md`
+- 架構決策紀錄（需要決策依據或歷史理由時）：`@docs/adr/`
+- 實作計畫書（開新實作項目時）：`@docs/specs/`
+- 想法（收零碎想法時）：`@docs/IDEAS.md`
+- 計畫（整理完整但非目前工作時）：`@docs/PLANS.md`
+- 進行中工作（交接或續做時）：`@docs/PROGRESS.md`
+- 已完成工作（查歷史或收尾時）：`@docs/HISTORY.md`
+- 關鍵洞察（需要過去討論結論時）：`@docs/INSIGHT.md`
