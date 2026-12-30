@@ -620,6 +620,27 @@ class ImportSummary(BaseModel):
     problems_skipped: int
 
 
+class ImportBatch(BaseModel):
+    """一筆匯入批次紀錄，附目前還在題庫的題數。"""
+
+    id: int
+    filename: str | None = None
+    imported_at: str
+    categories_created: int
+    patterns_created: int
+    patterns_merged: int
+    problems_added: int
+    problems_skipped: int
+    remaining: int
+    reverted_at: str | None = None
+
+
+class ImportRevertSummary(BaseModel):
+    """批次復原的結果摘要。"""
+
+    problems_deleted: int
+
+
 class SpeechRequest(BaseModel):
     """朗讀的請求：要念的文字（一拍的觀念說明）。"""
 

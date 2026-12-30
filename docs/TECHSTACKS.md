@@ -45,13 +45,27 @@ uv run python verify/frontend_lint.py
 
 ## 端到端驗證
 
-- `verify/flow.js` 用 Playwright 開真的瀏覽器跑完整流程，並截圖到 `verify/`。
-- `verify/delete_flow.py`、`verify/capture_flow.py`、`verify/library_flow.py` 是 Python 的 Playwright 腳本，分別搭配 `verify/serve_0006.py`、`verify/serve_0007.py`、`verify/serve_0008.py`（FakeSolver）起暫存伺服器。
-- `verify/math_text_flow.py` 搭配 `verify/serve_0017.py`，驗證題目／答案／步驟文字的 `^` 次方排版與 `renderKatexMath` 的多位數指數補括號（先起 `serve_0017.py`，再跑 flow）。
-- `verify/spec0024/flow.py` 搭配 `verify/serve_0024.py`，驗證練習紀錄的家長標記與家長報告（1440／390 px、無 console error、無橫向溢出）。
-- `verify/frontend_lint.py` 跑前端 `eslint`，有違規就以非 0 結束（需先 `npm ci`）；CI 的 `frontend-lint` job 跑 `npm run lint`。
-- 需要 `npm install playwright`（Python 腳本用系統 Python 的 playwright），屬於開發輔助，不是系統的一部分；`verify/` 與 `.tmp/` 不在 `ruff` 範圍。
-- 每次改前端都應該跑一次，確認沒有 console error。
+`verify/` 是開發輔助，不是系統的一部分；這裡是所有驗證腳本與 port 的唯一清單。Python 驗證腳本與假伺服器都用 `uv run python` 跑（`playwright` 已在 dev 依賴，不需要 `npm install playwright`）；`verify/spec*/flow.py` 是各 spec 之後補的專屬驗證。
+
+| 驗證腳本 | 搭配的伺服器 | Port | 驗什麼 |
+|---|---|---|---|
+| `verify/delete_flow.py` | `verify/serve_0006.py` | 8125 | 刪除題目 |
+| `verify/capture_flow.py` | `verify/serve_0007.py` | 8127 | 拍題流程（存第二題、不要這題） |
+| `verify/library_flow.py` | `verify/serve_0008.py` | 8128 | 題庫整理（改名、搬題型、改題型） |
+| `verify/backtotop_flow.py`、`verify/back_flow.py` | `verify/serve_0009.py` | 8126 | 回最上面與 sticky 標題列；平板返回鍵回到首頁（一個面板一筆歷史、不導頁、重新整理不還原面板） |
+| `verify/spec0014/flow.py` | `verify/spec0014/serve.py` | 8011 | 考前複習面板、手機兩步、命名卡 |
+| `verify/lan_flow.py` | `verify/serve_0011.py` | 8111（**綁 `0.0.0.0`，用區網 IP 開頁面**） | 區網平板行為（非安全來源引導、縮圖、連點只建一題） |
+| `verify/bundle_flow.py` | `verify/serve_0012.py` | 8112 | 分享包下載、匯入、重複匯入跳過、壞檔 |
+| `verify/tts_flow.py` | `verify/serve_0013.py` | 假 TTS 8131；app 8133（`--no-tts` 時 8134） | 朗讀（每拍「聽」、「全部念」中途可停、類題「全部念」、TTS 沒開時按鈕隱藏） |
+| `verify/math_text_flow.py` | `verify/serve_0017.py` | 8129 | 題目／答案／步驟文字的 `^` 次方排版與 `renderKatexMath` 的多位數指數補括號 |
+| `verify/spec0024/flow.py` | `verify/serve_0024.py` | 8130 | 練習紀錄的家長標記與家長報告（1440／390 px） |
+| `verify/spec0025/flow.py` | `verify/spec0025/serve_0025.py` | 8136 | 幾何題配圖（1440／390 px） |
+| `verify/import_history_flow.py` | `verify/serve_0032.py` | 8135 | 匯入紀錄與批次復原 |
+| （無 flow，人工在瀏覽器驗） | `verify/serve_0030.py` | 8132（**綁 `0.0.0.0`**，供遠端／平板驗） | 解題步驟多位數指數顯示 |
+| `verify/flow.js` | — | — | 最早的拍題／題庫流程截圖（Node Playwright；需另裝） |
+| `verify/frontend_lint.py` | — | — | 跑前端 `eslint`（需先 `npm ci`；CI 的 `frontend-lint` job 跑 `npm run lint`） |
+
+規則（見 `CODING_STANDARDS.md` 規則 31–33）：新開的 flow 與伺服器要登記到上表；`verify/serve_*.py` 的 port 不得重複（`tests/test_docs.py` 有測試鎖住）；需要背景伺服器時用實際 PID 關閉，不要用 `pkill -f` 抓字串（會連自己的 shell 一起殺）；專案 `ruff` 排除 `verify/`，但編輯器會檢查，新開或改動的 `verify/*.py` 檔頭放 `# ruff: noqa`。每次改前端都應該跑一次相關 flow，確認沒有 console error。
 
 ## 模型連線
 

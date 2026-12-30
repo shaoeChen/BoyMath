@@ -18,6 +18,8 @@ const REASONS = {
   tts_unavailable: '語音服務目前沒開，先啟動再試',
   tts_error: '語音生成失敗，等一下再試',
   speech_text_too_long: '這段話太長了，拆短一點再念',
+  import_batch_not_found: '找不到這筆匯入紀錄',
+  import_batch_already_reverted: '這次匯入已經復原過了',
 };
 
 const state = {
@@ -55,6 +57,8 @@ const state = {
   namingCategoryId: null,
   namingPatternId: null,
   namingSaved: false,
+  importBatches: [],
+  revertBatchId: null,
 };
 
 const qs = (selector) => document.querySelector(selector);
@@ -338,6 +342,7 @@ function closePanel(panel) {
   panel.classList.add('hidden');
   document.body.classList.remove('overflow-hidden');
   stopCamera();
+  closeRevertConfirm();
 }
 
 // 面板內的「回上一頁」與 Escape 和返回鍵共用同一筆歷史項目，否則會留下多餘的項目。
@@ -369,6 +374,10 @@ document.querySelectorAll('[data-close]').forEach((button) => {
 
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
+  if (!qs('#revertConfirm').classList.contains('hidden')) {
+    closeRevertConfirm();
+    return;
+  }
   requestClosePanel();
 });
 
@@ -1335,7 +1344,169 @@ async function importBundle(file) {
   }
 }
 
+function displayBatchTime(value) {
+  return value ? value.slice(0, 16).replace('T', ' ') : '';
+}
+
+function updateImportHistoryCount() {
+  qs('#importHistoryCount').textContent = state.importBatches.length
+    ? `（${state.importBatches.length}）`
+    : '';
+}
+
+async function refreshImportBatches() {
+  try {
+    state.importBatches = await api('/api/import-batches?limit=50');
+  } catch {
+    return;
+  }
+  updateImportHistoryCount();
+}
+
+function batchStatus(batch) {
+  if (batch.reverted_at) return 'reverted';
+  if (batch.problems_added === 0) return 'none';
+  if (batch.remaining === 0) return 'emptied';
+  return 'active';
+}
+
+function batchBadge(status) {
+  if (status === 'reverted') {
+    return el('span', 'shrink-0 text-xs px-2 py-1 rounded-full bg-slate-100 text-muted', '已復原');
+  }
+  if (status === 'none') {
+    return el(
+      'span',
+      'shrink-0 text-xs px-2 py-1 rounded-full bg-slate-100 text-muted',
+      '沒有可復原的題目',
+    );
+  }
+  if (status === 'emptied') {
+    return el('span', 'shrink-0 text-xs px-2 py-1 rounded-full bg-slate-100 text-muted', '沒有題目了');
+  }
+  return el('span', 'shrink-0 text-xs px-2 py-1 rounded-full bg-primary/10 text-primary', '可復原');
+}
+
+function describeBatchProblems(batch) {
+  if (batch.problems_added === 0) return '這次沒有新增題目';
+  if (batch.reverted_at) {
+    return `已復原：${displayBatchTime(batch.reverted_at)} 刪掉 ${batch.problems_added} 題`;
+  }
+  if (batch.remaining === 0) return `這批的 ${batch.problems_added} 題都已經手動刪除了`;
+  const manuallyDeleted = batch.problems_added - batch.remaining;
+  if (manuallyDeleted > 0) {
+    return `這批新增 ${batch.problems_added} 題，還有 ${batch.remaining} 題在題庫（${manuallyDeleted} 題已手動刪除）`;
+  }
+  return `這批新增 ${batch.problems_added} 題，目前都還在題庫`;
+}
+
+function openRevertConfirm(batch) {
+  if (!batch || batch.remaining === 0) return;
+  state.revertBatchId = batch.id;
+  qs('#revertConfirmBody').textContent =
+    `會刪掉「${batch.filename || '（沒有檔名）'}」那次新增、目前還在題庫的 ${batch.remaining} 題（含解題步驟）；` +
+    '題型、大分類與題型卡會保留，改過題型的題目也算在這批。不能復原。';
+  const button = qs('#btnConfirmRevert');
+  button.textContent = `刪掉這 ${batch.remaining} 題`;
+  button.disabled = false;
+  qs('#revertConfirm').classList.remove('hidden');
+  qs('#btnCancelRevert').focus();
+}
+
+function closeRevertConfirm() {
+  state.revertBatchId = null;
+  qs('#revertConfirm').classList.add('hidden');
+}
+
+async function confirmRevert() {
+  const batch = state.importBatches.find((item) => item.id === state.revertBatchId);
+  if (!batch) {
+    closeRevertConfirm();
+    return;
+  }
+  const button = qs('#btnConfirmRevert');
+  button.disabled = true;
+  button.textContent = '復原中…';
+  try {
+    const result = await api(`/api/import-batches/${batch.id}/revert`, { method: 'POST' });
+    closeRevertConfirm();
+    toast(`已刪掉 ${result.problems_deleted} 題`, 'ok');
+    await loadStats();
+    await loadImportHistory();
+  } catch (error) {
+    toast(error.message);
+    closeRevertConfirm();
+    await loadImportHistory();
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function renderImportHistory() {
+  const list = qs('#batchList');
+  list.replaceChildren();
+  if (!state.importBatches.length) {
+    list.appendChild(
+      el(
+        'p',
+        'text-sm text-muted rounded-2xl border border-dashed border-line p-8 text-center',
+        '還沒有匯入紀錄。',
+      ),
+    );
+    return;
+  }
+  state.importBatches.forEach((batch) => {
+    const status = batchStatus(batch);
+    const card = el('article', 'bg-card rounded-[26px] border border-line p-5 shadow-soft');
+    const head = el('div', 'flex items-start justify-between gap-3');
+    const meta = el('div', 'min-w-0');
+    meta.append(
+      el('p', 'text-xs text-muted', displayBatchTime(batch.imported_at)),
+      el('p', 'font-medium break-all mt-0.5', batch.filename || '（沒有檔名）'),
+    );
+    head.append(meta, batchBadge(status));
+    card.appendChild(head);
+    card.appendChild(el('p', 'text-sm text-muted mt-2', describeImport(batch)));
+    const foot = el('div', 'flex flex-wrap items-center justify-between gap-3 mt-3');
+    foot.appendChild(el('p', 'text-sm', describeBatchProblems(batch)));
+    if (status === 'active') {
+      const button = el(
+        'button',
+        'shrink-0 min-h-[44px] px-4 rounded-xl border border-red-200 text-sm text-red-600 hover:border-red-400 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2',
+        '批次復原',
+      );
+      button.type = 'button';
+      button.addEventListener('click', () => openRevertConfirm(batch));
+      foot.appendChild(button);
+    }
+    card.appendChild(foot);
+    list.appendChild(card);
+  });
+}
+
+async function loadImportHistory() {
+  const list = qs('#batchList');
+  list.replaceChildren(el('p', 'text-sm text-muted', '載入中…'));
+  try {
+    state.importBatches = await api('/api/import-batches?limit=50');
+  } catch (error) {
+    list.replaceChildren(el('p', 'text-sm text-muted', error.message));
+    return;
+  }
+  updateImportHistoryCount();
+  renderImportHistory();
+}
+
+function showImportHistory() {
+  qs('#libraryHome').classList.add('hidden');
+  qs('#importHistory').classList.remove('hidden');
+  loadImportHistory();
+}
+
 async function loadLibrary() {
+  qs('#importHistory').classList.add('hidden');
+  qs('#libraryHome').classList.remove('hidden');
+  refreshImportBatches();
   const list = qs('#categoryList');
   const detail = qs('#categoryDetail');
   detail.classList.add('hidden');
@@ -3095,6 +3266,13 @@ window.addEventListener('afterprint', () => {
 });
 
 qs('#btnImport').addEventListener('click', () => qs('#bundleInput').click());
+qs('#btnImportHistory').addEventListener('click', showImportHistory);
+qs('#btnBackLibrary').addEventListener('click', () => loadLibrary());
+qs('#btnCancelRevert').addEventListener('click', closeRevertConfirm);
+qs('#btnConfirmRevert').addEventListener('click', confirmRevert);
+qs('#revertConfirm').addEventListener('click', (event) => {
+  if (event.target === event.currentTarget) closeRevertConfirm();
+});
 qs('#bundleInput').addEventListener('change', (event) => {
   const input = event.target;
   const file = input.files && input.files[0];

@@ -247,6 +247,22 @@ agent 依某個題型生成、供考前練習的相似題目。
 - 應避免的同義詞：上傳、載入、restore（那是整庫還原）。
 - 對應：`POST /api/import`、`db.import_bundle`。
 
+### 匯入批次 import_batch
+
+一次成功匯入的紀錄，以及那次匯入新增的題目集合；每筆記時間、檔名與摘要，新增的題目以 `problem.import_batch_id` 歸屬。
+
+- 情境句：「把昨天匯入的那一批整批刪掉」「打開匯入紀錄，看那次匯了什麼」。
+- 應避免的同義詞：匯入歷史、備份批次；「匯入紀錄」指列表本身的口語，不當動作名。
+- 對應：`import_batch` 資料表、`problem.import_batch_id`、`GET /api/import-batches`、[ADR 0018](adr/0018-匯入紀錄與批次復原.md)。
+
+### 批次復原 import_revert
+
+把一次匯入新增、目前還在題庫的題目整批刪掉的動作；沿用刪除題目規則，題型、大分類與題型卡保留，匯入後改過題型的題目仍算該批。
+
+- 情境句：「匯錯了，按批次復原」。
+- 應避免的同義詞：還原、restore、undo、批次刪除（泛指多選刪除）。
+- 對應：`POST /api/import-batches/{id}/revert`、`db.revert_import_batch`、`app_log` `import_reverted`、[ADR 0018](adr/0018-匯入紀錄與批次復原.md)。
+
 ### 題目配圖 figure
 
 幾何題附帶的結構化圖形資料（頂點座標、多邊形樣式、邊標籤），由模型輸出、前端畫成 inline SVG。

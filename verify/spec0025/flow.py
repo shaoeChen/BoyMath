@@ -1,3 +1,4 @@
+# ruff: noqa
 """用 Playwright 驗證幾何配圖（spec 0025）。
 
 先起 `verify/spec0025/serve_0025.py`（FakeSolver、暫存資料庫），再跑這支腳本。
@@ -7,10 +8,11 @@ import json
 import sys
 import urllib.request
 from pathlib import Path
+from typing import cast
 
-from playwright.sync_api import Page, sync_playwright
+from playwright.sync_api import ConsoleMessage, Page, ViewportSize, sync_playwright
 
-BASE = "http://127.0.0.1:8131/"
+BASE = "http://127.0.0.1:8136/"
 SHOTS = Path(__file__).resolve().parent
 
 errors: list[str] = []
@@ -21,8 +23,16 @@ def post(path: str, body: dict) -> dict:
     request = urllib.request.Request(
         BASE + path.lstrip("/"), data=data, headers={"Content-Type": "application/json"}
     )
-    with urllib.request.urlopen(request) as response:
-        return json.loads(response.read())
+    try:
+        with urllib.request.urlopen(request) as response:
+            return json.loads(response.read())
+    except OSError as exc:
+        raise SystemExit(f"request failed: {exc}") from exc
+
+
+def note_console(message: ConsoleMessage) -> None:
+    if message.type == "error":
+        errors.append(message.text)
 
 
 def no_overflow(page: Page, label: str) -> None:
@@ -58,7 +68,8 @@ def run_result(page: Page, name: str) -> None:
     second = cards.nth(1).locator(".practice-item-figure svg")
     assert second.locator(".figure-polygon--hatch").count() == 1
     assert second.locator("pattern").count() == 1
-    assert second.locator("pattern").get_attribute("id").startswith("figure-hatch-")
+    pattern_id = second.locator("pattern").get_attribute("id") or ""
+    assert pattern_id.startswith("figure-hatch-")
     assert cards.nth(2).locator(".practice-item-figure").count() == 0, "純文字題沒有圖"
     page.screenshot(path=str(SHOTS / f"{name}-result.png"), full_page=False)
     no_overflow(page, f"{name} result")
@@ -102,8 +113,8 @@ def main() -> int:
             ({"width": 1440, "height": 900}, "desktop"),
             ({"width": 390, "height": 844}, "mobile"),
         ):
-            page = browser.new_page(viewport=size)
-            page.on("console", lambda msg: msg.type == "error" and errors.append(msg.text))
+            page = browser.new_page(viewport=cast(ViewportSize, size))
+            page.on("console", note_console)
             page.on("pageerror", lambda exc: errors.append(str(exc)))
             run_result(page, name)
             page.close()

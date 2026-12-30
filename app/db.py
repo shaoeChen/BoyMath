@@ -33,6 +33,18 @@ CREATE TABLE IF NOT EXISTS pattern (
   UNIQUE (category_id, name)
 );
 
+CREATE TABLE IF NOT EXISTS import_batch (
+  id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+  filename             TEXT,
+  imported_at          TEXT NOT NULL,
+  categories_created   INTEGER NOT NULL DEFAULT 0,
+  patterns_created     INTEGER NOT NULL DEFAULT 0,
+  patterns_merged      INTEGER NOT NULL DEFAULT 0,
+  problems_added       INTEGER NOT NULL DEFAULT 0,
+  problems_skipped     INTEGER NOT NULL DEFAULT 0,
+  reverted_at          TEXT
+);
+
 CREATE TABLE IF NOT EXISTS problem (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   image_path   TEXT NOT NULL,
@@ -43,7 +55,8 @@ CREATE TABLE IF NOT EXISTS problem (
   tip          TEXT,
   thinking_json TEXT,
   figure_json  TEXT,
-  created_at   TEXT NOT NULL
+  created_at   TEXT NOT NULL,
+  import_batch_id INTEGER REFERENCES import_batch(id)
 );
 
 CREATE TABLE IF NOT EXISTS solution_step (
@@ -241,6 +254,9 @@ def init_db(conn: sqlite3.Connection) -> None:
     _add_column_if_missing(conn, "problem", "thinking_json", "TEXT")
     _add_column_if_missing(conn, "problem", "figure_json", "TEXT")
     _add_column_if_missing(conn, "problem", "tip", "TEXT")
+    _add_column_if_missing(
+        conn, "problem", "import_batch_id", "INTEGER REFERENCES import_batch(id)"
+    )
     _add_column_if_missing(conn, "solution_step", "why", "TEXT")
     _add_column_if_missing(conn, "practice_set", "pattern_id", "INTEGER REFERENCES pattern(id)")
     _add_column_if_missing(conn, "practice_item", "accepted_at", "TEXT")
@@ -688,10 +704,12 @@ def create_problem(
 def import_bundle(
     conn: sqlite3.Connection,
     categories: Sequence[dict[str, Any]],
+    filename: str | None = None,
 ) -> dict[str, int]:
     """把分享包寫進題庫；同名大分類與題型合併，題目文字相同就跳過。
 
-    整包只有一個 transaction：任何一步失敗就整包回滾，不留半包。
+    整包只有一個 transaction：任何一步失敗就整包回滾，不留半包，也不留匯入批次。
+    新增的題目都會指向這一筆匯入批次，供之後批次復原使用。
     匯入的題目沒有照片（`image_path` 是空字串），所以不碰 `data/images`。
     """
     counts = {
@@ -703,6 +721,10 @@ def import_bundle(
     }
     now = utc_now()
     try:
+        cursor = conn.execute(
+            "INSERT INTO import_batch (filename, imported_at) VALUES (?, ?)", (filename, now)
+        )
+        batch_id = int(cursor.lastrowid or 0)
         for category in categories:
             row = conn.execute(
                 "SELECT id FROM problem_type WHERE name = ?", (category["name"],)
@@ -749,8 +771,9 @@ def import_bundle(
                         continue
                     cursor = conn.execute(
                         "INSERT INTO problem (image_path, problem_text, answer, type_id,"
-                        " pattern_id, tip, thinking_json, figure_json, created_at)"
-                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        " pattern_id, tip, thinking_json, figure_json, created_at,"
+                        " import_batch_id)"
+                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (
                             config.NO_IMAGE,
                             problem["problem_text"],
@@ -761,16 +784,72 @@ def import_bundle(
                             problem["thinking_json"],
                             problem.get("figure_json"),
                             problem["created_at"],
+                            batch_id,
                         ),
                     )
                     problem_id = int(cursor.lastrowid or 0)
                     _insert_steps(conn, problem_id, problem["steps"])
                     counts["problems_added"] += 1
+        conn.execute(
+            "UPDATE import_batch SET categories_created = ?, patterns_created = ?,"
+            " patterns_merged = ?, problems_added = ?, problems_skipped = ? WHERE id = ?",
+            (
+                counts["categories_created"],
+                counts["patterns_created"],
+                counts["patterns_merged"],
+                counts["problems_added"],
+                counts["problems_skipped"],
+                batch_id,
+            ),
+        )
         conn.commit()
     except sqlite3.Error:
         conn.rollback()
         raise
     return counts
+
+
+def list_import_batches(conn: sqlite3.Connection, limit: int = 50) -> list[sqlite3.Row]:
+    """列出匯入批次（新到舊），附每批目前還在題庫的題數。"""
+    return conn.execute(
+        "SELECT b.id, b.filename, b.imported_at, b.categories_created, b.patterns_created,"
+        " b.patterns_merged, b.problems_added, b.problems_skipped, b.reverted_at,"
+        " (SELECT COUNT(*) FROM problem AS p WHERE p.import_batch_id = b.id) AS remaining"
+        " FROM import_batch AS b"
+        " ORDER BY b.imported_at DESC, b.id DESC LIMIT ?",
+        (limit,),
+    ).fetchall()
+
+
+def get_import_batch(conn: sqlite3.Connection, batch_id: int) -> sqlite3.Row | None:
+    """取得單一匯入批次；找不到回 None。"""
+    return conn.execute(
+        "SELECT id, filename, imported_at, categories_created, patterns_created,"
+        " patterns_merged, problems_added, problems_skipped, reverted_at"
+        " FROM import_batch WHERE id = ?",
+        (batch_id,),
+    ).fetchone()
+
+
+def revert_import_batch(conn: sqlite3.Connection, batch_id: int) -> tuple[int, list[str]]:
+    """刪掉批次還在題庫的題目與步驟、標記已復原；回傳刪除題數與圖片路徑。
+
+    題型、大分類與題型卡保留（沿用刪除題目的規則）；單一 transaction。
+    """
+    try:
+        rows = conn.execute(
+            "SELECT id, image_path FROM problem WHERE import_batch_id = ?", (batch_id,)
+        ).fetchall()
+        for row in rows:
+            problem_id = int(row["id"])
+            conn.execute("DELETE FROM solution_step WHERE problem_id = ?", (problem_id,))
+            conn.execute("DELETE FROM problem WHERE id = ?", (problem_id,))
+        conn.execute("UPDATE import_batch SET reverted_at = ? WHERE id = ?", (utc_now(), batch_id))
+        conn.commit()
+    except sqlite3.Error:
+        conn.rollback()
+        raise
+    return len(rows), [str(row["image_path"]) for row in rows]
 
 
 def get_problem(conn: sqlite3.Connection, problem_id: int) -> sqlite3.Row | None:

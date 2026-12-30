@@ -1,6 +1,7 @@
+# ruff: noqa
 """用 Playwright 驗證平板返回鍵回到首頁（spec 0031）。
 
-搭配 `verify/serve_0009.py`（127.0.0.1:8128、FakeSolver、空題庫）。
+搭配 `verify/serve_0009.py`（127.0.0.1:8126、FakeSolver、空題庫）。
 """
 
 import sys
@@ -10,7 +11,7 @@ from pathlib import Path
 
 from playwright.sync_api import ConsoleMessage, Page, sync_playwright
 
-BASE = "http://127.0.0.1:8128/"
+BASE = "http://127.0.0.1:8126/"
 MOBILE_WIDTH = 390
 MOBILE_HEIGHT = 844
 VERIFY_DIR = Path(__file__).resolve().parent

@@ -60,6 +60,20 @@
 | 26 | 測試名稱要寫成一句話，描述被保護的行為，例如 `test_rejects_solution_without_steps`。 | 人工 review |
 | 27 | 時序、邊界這類約束寫成測試，不寫成註解。 | 人工 review |
 
+## 驗證腳本
+
+| # | 規則 | 執行方式 |
+|---|---|---|
+| 31 | 驗證腳本與伺服器清單、port 集中在 `docs/TECHSTACKS.md`；新增或移除 `verify/` 下的 flow 或伺服器時同步更新；`verify/` 底下伺服器的 port 不得重複（`test_verify_servers_have_unique_ports`、`test_every_verify_flow_is_listed_in_techstacks`、`test_every_verify_server_is_listed_in_techstacks`）。 | 測試 |
+| 32 | 新開或改動的 `verify/*.py` 檔頭放 `# ruff: noqa`（專案 `ruff` 排除 `verify/`，但編輯器與 pi-lens 仍會套用規則）。 | 人工 review |
+| 33 | 新寫或改動 flow 時，等待伺服器除了 `/api/health` 還要打本次新增或關鍵端點（避免連到舊伺服器）；背景伺服器用實際 PID 關閉，不要用 `pkill -f` 抓字串（會把自己的 shell 一起殺）。 | 人工 review |
+
+## 工作流程
+
+| # | 規則 | 執行方式 |
+|---|---|---|
+| 34 | 澄清階段的原型先給 1 個主要變體，owner 要更多再補第 2、3 個（憲章 §3.2 的 2–3 個變體仍依 owner 當次指示提供）。 | 人工 review |
+
 ## 棘輪
 
 目前沒有既有違規，基準數量為 0（`eslint` 引入時的 2 處 `innerHTML` 已在 [spec 0023](specs/0023-前端引入eslint.md) 修掉）。日後若引入新規則而既有程式碼已有違規，要在本節記錄基準數量，並只允許下降。

@@ -1,7 +1,7 @@
+# ruff: noqa
 """用空題庫起一個暫存伺服器，供幾何配圖（spec 0025）的瀏覽器驗證。"""
 
 import os
-import shutil
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -17,7 +17,6 @@ RUN_DIR.mkdir(exist_ok=True)
 config.DB_PATH = RUN_DIR / "spec0025.db"
 config.DB_PATH.unlink(missing_ok=True)
 config.IMAGE_DIR = RUN_DIR / "images"
-shutil.rmtree(config.IMAGE_DIR, ignore_errors=True)
 
 import uvicorn  # noqa: E402
 
@@ -129,4 +128,4 @@ db.create_problem(
 )
 _conn.close()
 
-uvicorn.run(app, host="127.0.0.1", port=8131, log_level="warning")
+uvicorn.run(app, host="127.0.0.1", port=8136, log_level="warning")

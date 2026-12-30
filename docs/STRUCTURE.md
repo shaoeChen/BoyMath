@@ -2,7 +2,7 @@
 
 ## 目前狀態
 
-spec 0001（MVP）、spec 0002（類題看解題過程）、spec 0003（教學層）、spec 0004（大分類與題型兩層）、spec 0005（大分類合併）、spec 0006（刪除題目）、spec 0007（拍題流程修正與「不要這題」）、spec 0008（題庫整理）、spec 0009（回最上面）、spec 0010（各面板的 sticky 標題列）、spec 0011（區網平板使用）、spec 0012（分享包）、spec 0013（朗讀）、spec 0014（考前複習選題與出題紀錄）、spec 0015（題型收斂與題型合併）、spec 0016（拍題命名防發散）、spec 0017（次方記法顯示修正）、spec 0018（練習紀錄與驗收）、spec 0020（模型連線改走 OpenAI 相容 API）、spec 0021（考前複習多選題型與考卷列印，見 [ADR 0014](adr/0014-多題型練習組與類題歸屬.md)）、spec 0022（模型呼叫序列化，見 [ADR 0015](adr/0015-模型呼叫的併發策略.md)）、spec 0023（前端引入 eslint）、spec 0024（家長報告書，見 [ADR 0016](adr/0016-練習紀錄加重寫次數與需要協助.md)）、spec 0025（幾何題配圖，見 [ADR 0017](adr/0017-題目配圖資料與前端渲染.md)）、spec 0026（類題出題接地於題型範例）、spec 0027（圖與數字比例一致驗證）、spec 0028（類題匯出分享包）、spec 0031（平板返回鍵回到首頁）都已完成。spec 0019（開源釋出）進行中：MIT 授權、英文 README 與 GitHub 社群檔案已就位，待收尾與 release 確認（[spec 0019](specs/0019-開源釋出.md)）。模型呼叫不再經過 Pi，改由 `app/agent/llm_client.py` 直接打 `LLM_BASE_URL`（[ADR 0013](adr/0013-模型連線改走OpenAI相容API.md)）；整個 app 共用一個 `LlmSolver`，所有模型呼叫經同一個 semaphore，同一時間最多 `LLM_MAX_CONCURRENT_CALLS`（預設 1）支（[ADR 0015](adr/0015-模型呼叫的併發策略.md)）。題型卡掛在「題型 pattern」，不是掛在「大分類 category」；解題輸出仍含題目思考與每拍為什麼，`math` 分數一律用 `\dfrac`。
+spec 0001（MVP）、spec 0002（類題看解題過程）、spec 0003（教學層）、spec 0004（大分類與題型兩層）、spec 0005（大分類合併）、spec 0006（刪除題目）、spec 0007（拍題流程修正與「不要這題」）、spec 0008（題庫整理）、spec 0009（回最上面）、spec 0010（各面板的 sticky 標題列）、spec 0011（區網平板使用）、spec 0012（分享包）、spec 0013（朗讀）、spec 0014（考前複習選題與出題紀錄）、spec 0015（題型收斂與題型合併）、spec 0016（拍題命名防發散）、spec 0017（次方記法顯示修正）、spec 0018（練習紀錄與驗收）、spec 0020（模型連線改走 OpenAI 相容 API）、spec 0021（考前複習多選題型與考卷列印，見 [ADR 0014](adr/0014-多題型練習組與類題歸屬.md)）、spec 0022（模型呼叫序列化，見 [ADR 0015](adr/0015-模型呼叫的併發策略.md)）、spec 0023（前端引入 eslint）、spec 0024（家長報告書，見 [ADR 0016](adr/0016-練習紀錄加重寫次數與需要協助.md)）、spec 0025（幾何題配圖，見 [ADR 0017](adr/0017-題目配圖資料與前端渲染.md)）、spec 0026（類題出題接地於題型範例）、spec 0027（圖與數字比例一致驗證）、spec 0028（類題匯出分享包）、spec 0031（平板返回鍵回到首頁）、spec 0032（匯入紀錄與批次復原，見 [ADR 0018](adr/0018-匯入紀錄與批次復原.md)）都已完成。spec 0019（開源釋出）進行中：MIT 授權、英文 README 與 GitHub 社群檔案已就位，待收尾與 release 確認（[spec 0019](specs/0019-開源釋出.md)）。模型呼叫不再經過 Pi，改由 `app/agent/llm_client.py` 直接打 `LLM_BASE_URL`（[ADR 0013](adr/0013-模型連線改走OpenAI相容API.md)）；整個 app 共用一個 `LlmSolver`，所有模型呼叫經同一個 semaphore，同一時間最多 `LLM_MAX_CONCURRENT_CALLS`（預設 1）支（[ADR 0015](adr/0015-模型呼叫的併發策略.md)）。題型卡掛在「題型 pattern」，不是掛在「大分類 category」；解題輸出仍含題目思考與每拍為什麼，`math` 分數一律用 `\dfrac`。
 
 朗讀（TTS）走後端代理：TTS 服務（Docker 的 Kokoro）只綁 `127.0.0.1`，瀏覽器一律打 `POST /api/speech`，由 `app/speech.py` 轉過去；`.env` 沒設 `TTS_BASE_URL` 時「聽」與「全部念」不顯示，見 [spec 0013](specs/0013-朗讀.md)。
 
@@ -56,7 +56,7 @@ BoyMath/
 │   │   ├── categories.py     # 大分類列表、詳細頁（含題型）、建立、改名與合併
 │   │   ├── patterns.py       # 題型列表（含出題統計）、改名、搬移、題型卡生成與編輯
 │   │   ├── practice.py       # 練習組、類題解題流程、練習紀錄驗收、重寫次數與需要協助
-│   │   ├── bundles.py        # 分享包匯出與匯入
+│   │   ├── bundles.py        # 分享包匯出與匯入、匯入批次列表與批次復原
 │   │   ├── reports.py        # GET／POST /api/reports/weekly（家長報告）
 │   │   └── speech.py         # POST /api/speech、GET /api/speech/available
 │   └── static/
@@ -105,11 +105,12 @@ FastAPI ──┬── SQLite（data/boymath.db）
 12. `POST /api/patterns/{id}/move` 把題型搬到另一個大分類；`pattern.category_id`、`problem.type_id`、單題型 `practice_set.type_id` 與多題型 `practice_set.type_id` 一起重算更新，目標已有同名題型時合併（同步更新 `practice_item.pattern_id`，目標有卡優先），寫 `app_log` `pattern_moved`。`POST /api/patterns/merge` 合併同大分類下的題型時亦同步更新 `practice_item.pattern_id`。
 13. 題目層的「改題型」沿用 `PATCH /api/problems/{id}/pattern`，只換 `pattern_id` 與 `type_id`；舊題型的卡複製規則不變。
 14. `GET /api/export?category_id=`（或 `?pattern_id=`、`?practice_set_id=`）把一個大分類／題型／練習組組成分享包：只帶有題目的題型，題型卡與思考層壞掉就當成沒有，回 `application/json` 加 `Content-Disposition: attachment`；不寫 `app_log`。
-15. `POST /api/import` 讀分享包（上限 8 MB）→ `bundle.parse_bundle` 驗證 `format`／`format_version`／欄位 → `bundle.to_import_payload` 轉純資料 → `db.import_bundle` 單一 transaction 寫入（同名合併、卡既有優先、`problem_text` 相同跳過、`image_path` 空字串）→ 回摘要並寫 `app_log` `bundle_imported`。
+15. `POST /api/import` 讀分享包（上限 8 MB）→ `bundle.parse_bundle` 驗證 `format`／`format_version`／欄位 → `bundle.to_import_payload` 轉純資料 → `db.import_bundle` 單一 transaction 寫入（同名合併、卡既有優先、`problem_text` 相同跳過、`image_path` 空字串），同時建一筆 `import_batch`（檔名與摘要）並把新增題目掛上 `problem.import_batch_id`（失敗整包回滾、不留批次）→ 回摘要並寫 `app_log` `bundle_imported`。
 16. `POST /api/speech` 收到一拍的觀念說明 → `speech.service.synthesize` 查記憶體快取，沒命中就轉 `TTS_BASE_URL/v1/audio/speech`（OpenAI 相容 JSON）→ 回音訊位元組（content-type 照服務回傳轉發）；服務連不到回 503 `tts_unavailable`、回非音訊回 502 `tts_error`，都寫 `app_log` `tts_failed`。`GET /api/speech/available` 查 TTS 的 `/health`（結果快取 60 秒），前端據此決定畫不畫「聽」與「全部念」。
 17. `POST /api/categories` body `{name}` 建立空主題（命名卡「＋ 新增主題」用）；同名回 409 `category_name_taken`，成功寫 `app_log` `category_created`。
 18. `POST /api/practice-sets/{id}/items/{no}/redo` body `{delta: 1 | -1}` 加減 `practice_item.redo_count`（最低 0）；`POST …/assist` 切換 `practice_item.assisted`。兩者與驗收獨立、不寫 `app_log`（見 [ADR 0016](adr/0016-練習紀錄加重寫次數與需要協助.md)）。
-19. `GET /api/reports/weekly?week_start=`（省略＝本週，週一到週日、伺服器本機時區）→ `report.build_report_facts` 從 `db.list_report_items`／`db.list_report_patterns` 即時算報告事實（只有題型名、大分類名與整數，不含題目文字與答案；題型覆蓋算到該週週日）→ 有 `parent_report` 存檔就回存檔並比對事實（不比 `as_of` 與下一步）標 `stale`；沒有活動回固定文字「這週沒有練習紀錄」。`POST /api/reports/weekly` 有活動才呼叫 `solver.generate_parent_report`（`kind="parent_report"`，經共用 semaphore；`report_problems` 檢查句數、條數、名稱與 `BANNED_REPORT_TERMS`，不合格帶錯誤重試一次）→ 存檔覆蓋同一週 → 回同 GET 的格式。週起點不合法回 422 `invalid_week`，模型錯誤沿用 503 `llm_not_configured`、502 `agent_failed`；失敗時不產生模板報告，前端只顯示錯誤與題型覆蓋。見 [spec 0024](specs/0024-家長報告書.md)。
+19. `GET /api/import-batches`（新到舊、`limit` 1–200）回匯入批次與目前還在題庫的 `remaining`；`POST /api/import-batches/{id}/revert` 在同一個 transaction 刪掉該批次還在題庫的題目與 `solution_step`、標記 `reverted_at`、寫 `app_log` `import_reverted`（題型、大分類與題型卡保留；改過題型仍算該批；404 `import_batch_not_found`、409 `import_batch_already_reverted`）。題庫面板工具列的「匯入紀錄」列出批次與「批次復原」（confirm 覆蓋層）。見 [spec 0032](specs/0032-匯入紀錄與批次復原.md)。
+20. `GET /api/reports/weekly?week_start=`（省略＝本週，週一到週日、伺服器本機時區）→ `report.build_report_facts` 從 `db.list_report_items`／`db.list_report_patterns` 即時算報告事實（只有題型名、大分類名與整數，不含題目文字與答案；題型覆蓋算到該週週日）→ 有 `parent_report` 存檔就回存檔並比對事實（不比 `as_of` 與下一步）標 `stale`；沒有活動回固定文字「這週沒有練習紀錄」。`POST /api/reports/weekly` 有活動才呼叫 `solver.generate_parent_report`（`kind="parent_report"`，經共用 semaphore；`report_problems` 檢查句數、條數、名稱與 `BANNED_REPORT_TERMS`，不合格帶錯誤重試一次）→ 存檔覆蓋同一週 → 回同 GET 的格式。週起點不合法回 422 `invalid_week`，模型錯誤沿用 503 `llm_not_configured`、502 `agent_failed`；失敗時不產生模板報告，前端只顯示錯誤與題型覆蓋。見 [spec 0024](specs/0024-家長報告書.md)。
 
 ## 開發指令
 

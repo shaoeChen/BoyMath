@@ -1,24 +1,29 @@
-"""分享包（匯出與匯入）端點。"""
+"""分享包（匯出與匯入）與匯入批次的端點。"""
 
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sqlite3
+from pathlib import Path
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 
-from app import bundle, config, db
+from app import bundle, config, db, images
 from app.deps import get_db
-from app.schema import ImportSummary
+from app.schema import ImportBatch, ImportRevertSummary, ImportSummary
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api", tags=["bundles"])
 
 DbConn = Annotated[sqlite3.Connection, Depends(get_db)]
 
 _UNSAFE_FILENAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+_FILENAME_MAX_CHARS = 200
 
 
 def _filename(name: str) -> str:
@@ -30,6 +35,14 @@ def _filename(name: str) -> str:
 def _attachment(filename: str) -> str:
     """中文檔名走 RFC 5987，另外附一個 ASCII fallback。"""
     return f"attachment; filename=\"boymath-bundle.json\"; filename*=UTF-8''{quote(filename)}"
+
+
+def _clean_filename(name: str | None) -> str | None:
+    """只留檔名本身：去目錄、去前後空白、空字串當 None、截到 200 字元。"""
+    if not name:
+        return None
+    base = Path(name).name.strip()
+    return base[:_FILENAME_MAX_CHARS] or None
 
 
 @router.get("/export")
@@ -77,7 +90,9 @@ async def import_bundle(conn: DbConn, file: Annotated[UploadFile, File()]) -> Im
             status_code=400, detail={"reason": exc.reason, "detail": exc.detail}
         ) from exc
 
-    summary = db.import_bundle(conn, bundle.to_import_payload(package))
+    summary = db.import_bundle(
+        conn, bundle.to_import_payload(package), filename=_clean_filename(file.filename)
+    )
     db.write_log(
         conn,
         level="info",
@@ -85,3 +100,37 @@ async def import_bundle(conn: DbConn, file: Annotated[UploadFile, File()]) -> Im
         detail=json.dumps(summary, ensure_ascii=False),
     )
     return ImportSummary(**summary)
+
+
+@router.get("/import-batches", response_model=list[ImportBatch])
+def list_import_batches(
+    conn: DbConn,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> list[ImportBatch]:
+    """列出匯入批次，新到舊；每筆附目前還在題庫的題數。"""
+    return [ImportBatch(**dict(row)) for row in db.list_import_batches(conn, limit=limit)]
+
+
+@router.post("/import-batches/{batch_id}/revert", response_model=ImportRevertSummary)
+def revert_import_batch(batch_id: int, conn: DbConn) -> ImportRevertSummary:
+    """把一次匯入新增、目前還在題庫的題目整批刪掉；題型、大分類與題型卡保留。"""
+    batch = db.get_import_batch(conn, batch_id)
+    if batch is None:
+        raise HTTPException(status_code=404, detail={"reason": "import_batch_not_found"})
+    if batch["reverted_at"] is not None:
+        raise HTTPException(status_code=409, detail={"reason": "import_batch_already_reverted"})
+
+    deleted, image_paths = db.revert_import_batch(conn, batch_id)
+    db.write_log(
+        conn,
+        level="info",
+        event="import_reverted",
+        detail=json.dumps({"batch_id": batch_id, "problems_deleted": deleted}, ensure_ascii=False),
+    )
+    for image_path in image_paths:
+        try:
+            images.delete_image(image_path)
+        except OSError as exc:
+            db.write_log(conn, level="warning", event="image_delete_failed", detail=str(exc))
+            logger.warning("image delete failed: %s", exc)
+    return ImportRevertSummary(problems_deleted=deleted)

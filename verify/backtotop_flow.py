@@ -1,3 +1,4 @@
+# ruff: noqa
 """用 Playwright 驗證三個面板的「回最上面」與 sticky 標題列。"""
 
 import sys
@@ -7,7 +8,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-BASE = "http://127.0.0.1:8128/"
+BASE = "http://127.0.0.1:8126/"
 VERIFY_DIR = Path(__file__).resolve().parent
 SHOTS_0009 = VERIFY_DIR / "spec0009"
 SHOTS_0010 = VERIFY_DIR / "spec0010"

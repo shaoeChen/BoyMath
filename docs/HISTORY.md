@@ -1,5 +1,27 @@
 # 已完成工作
 
+## spec 0032：匯入紀錄與批次復原
+
+- 完成日期：2026-12-30
+- 來源：[spec 0032：匯入紀錄與批次復原](specs/0032-匯入紀錄與批次復原.md)（源自 `IDEAS.md`「匯入紀錄與批次復原」，owner 2026-12-30 選第 4 項，核准 Q1–Q5 建議與新詞「匯入批次 import_batch」「批次復原 import_revert」，試用原型變體 A 後回覆「ok」）
+- 相關決策：[ADR 0018：匯入紀錄與批次復原](adr/0018-匯入紀錄與批次復原.md)
+
+### 內容摘要
+
+- `app/db.py`：新增 `import_batch` 資料表（檔名、時間、五個摘要計數、`reverted_at`）與 `problem.import_batch_id`（可 NULL 外鍵，`_add_column_if_missing` migration）；`import_bundle` 在同一 transaction 內建批次、把新增題目掛上批次、寫回摘要（失敗回滾不留批次）；新增 `list_import_batches`（附 `remaining`）、`get_import_batch`、`revert_import_batch`（刪題目與 `solution_step`、寫 `reverted_at`，回傳刪除題數與圖片路徑；題型、大分類與題型卡保留）。
+- `app/schema.py`：`ImportBatch`、`ImportRevertSummary`；`ImportSummary` 不變。
+- `app/routers/bundles.py`：`POST /api/import` 傳入清理後的檔名（去目錄、strip、截 200 字、空字串 NULL）；新增 `GET /api/import-batches?limit=`（1–200，新到舊）與 `POST /api/import-batches/{batch_id}/revert`（404 `import_batch_not_found`、409 `import_batch_already_reverted`、200 `problems_deleted`；寫 `app_log` `import_reverted`；刪圖失敗沿用 `image_delete_failed`）。
+- `app/static/index.html`／`app/static/app.js`：題庫面板拆成 `#libraryHome` 與 `#importHistory` 兩階段；工具列新增「匯入紀錄」按鈕（附筆數 `#importHistoryCount`）；批次卡顯示時間、檔名、摘要、狀態徽章（可復原／已復原／沒有題目了／沒有可復原的題目）、剩餘題數說明與「批次復原」按鈕；confirm 覆蓋層 `#revertConfirm`（取消／確認、點背景或 Escape 關閉且不關面板、送出中停用、連點只送一次）；新增 `REASONS` 兩條；`app.js?v=20261230-1`。
+- 附帶修正（型別檢查擋下的既有問題）：`app/report.py` `_last_active` 明確過濾 `day is not None`；`verify/spec0014/merge.py` 的 `counts` 回傳型別改 `dict[str, Any]` 並整理常數／docstring。
+- 新增測試 `tests/test_import_batches.py`（20 個）；新增 `verify/serve_0032.py`（port 8135）與 `verify/import_history_flow.py`；截圖 `verify/spec0032/`。
+- 文件：spec 0032、ADR 0018、`GLOSSARY.md`（匯入批次 import_batch、批次復原 import_revert）、`STRUCTURE.md`（目前狀態、router 說明、資料流第 15 步與新增第 19 步）、`README.md`／`README.zh-TW.md`、`CHANGELOG.md`、`PROGRESS.md` 清空。
+
+### 最終驗證
+
+- `uv run pytest -q`：415 passed（含新增 20 個）；`uv run ruff check .`、`uv run ruff format --check .`、`npm run lint` 全過。
+- `verify/import_history_flow.py`（搭配 `verify/serve_0032.py`、FakeSolver）：匯入、開匯入紀錄、取消不送、批次復原、已復原、重複匯入 0 新增、手動刪一題後的剩餘題數、再復原、390 px 無橫向溢出、console 無 error，全過。
+- 未在真實題庫上跑批次復原（測試與 verify 用暫存 DB 與自製分享包）。
+
 ## spec 0031：平板返回鍵回到首頁（關閉面板）
 
 - 完成日期：2026-12-29（本機驗證通過；平板實測待 owner 回報）

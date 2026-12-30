@@ -139,7 +139,10 @@ def _group(items: Iterable[_Item]) -> dict[int, list[_Item]]:
 
 def _last_active(items: Iterable[_Item], week: _Week) -> date | None:
     days = [
-        day for item in items for day in (item.set_day, item.accepted_day) if week.until_end(day)
+        day
+        for item in items
+        for day in (item.set_day, item.accepted_day)
+        if day is not None and week.until_end(day)
     ]
     return max(days, default=None)
 
