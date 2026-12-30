@@ -1,6 +1,7 @@
 """文件與驗證腳本的機械檢查：AGENTS.md、TECHSTACKS.md 與 verify 伺服器 port。"""
 
 import re
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -60,3 +61,14 @@ def test_every_verify_server_is_listed_in_techstacks():
     servers = [path for path in _verified_files("serve*.py")]
     missing = [path for path in servers if path not in text]
     assert missing == []
+
+
+def test_pyright_is_wired_into_dev_and_ci():
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    dev_deps = pyproject["dependency-groups"]["dev"]
+    assert any(dep.startswith("pyright") for dep in dev_deps)
+    include = pyproject["tool"]["pyright"]["include"]
+    assert "app" in include
+    assert "scripts" in include
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "uv run pyright" in ci

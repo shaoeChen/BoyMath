@@ -2,7 +2,7 @@
 
 每條規則都標注執行方式：**lint**（Python 用 `ruff`、前端 JavaScript 用 `eslint` 自動檢查）、**測試**（`pytest`）、**人工 review**。
 
-`ruff` 的設定放在 `pyproject.toml`，規則代碼寫在括號裡。`eslint` 的設定放在 repo 根目錄的 `eslint.config.js`，前端規則用 `no-restricted-syntax` 實作，錯誤訊息開頭標注規則編號（例如「規則 22：」），見 [spec 0023](specs/0023-前端引入eslint.md)。
+`ruff` 與 `pyright` 的設定放在 `pyproject.toml`，ruff 規則代碼寫在括號裡。`eslint` 的設定放在 repo 根目錄的 `eslint.config.js`，前端規則用 `no-restricted-syntax` 實作，錯誤訊息開頭標注規則編號（例如「規則 22：」），見 [spec 0023](specs/0023-前端引入eslint.md)。
 
 ## Python
 
@@ -20,6 +20,7 @@
 | 10 | SQL 字串只能出現在 `app/db.py`。其他模組一律呼叫 `db.py` 的函式。 | 人工 review |
 | 11 | 註解只寫程式碼本身看不出來的「為什麼」。註解不解釋程式在做什麼。 | 人工 review |
 | 12 | 遇到 workaround 時，先評估能不能改設計讓註解消失；留下來的長期理由寫成 ADR。 | 人工 review |
+| 35 | 型別檢查用 `pyright`，範圍 `app/` 與 `scripts/`，CI 執行，錯誤基準為 0；`tests/`、`verify/`、`prototypes/` 不檢查（見 [spec 0033](specs/0033-pyright型別檢查納入CI.md)）。 | lint（pyright，CI）；設定鎖定由測試（`test_pyright_is_wired_into_dev_and_ci`） |
 
 ## 資料與 agent
 

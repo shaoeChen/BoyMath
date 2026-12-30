@@ -159,6 +159,9 @@ uv run pytest
 # 檢查程式碼風格
 uv run ruff check
 uv run ruff format --check
+
+# 型別檢查（app/ 與 scripts/）
+uv run pyright
 ```
 
 `verify/` 是瀏覽器端到端驗證腳本與假伺服器，只用於開發驗證，不影響正式系統。所有驗證腳本、搭配的伺服器與 port 清單統一記在 [docs/TECHSTACKS.md](docs/TECHSTACKS.md)；Python 腳本與伺服器都用 `uv run python` 跑（`playwright` 已在 dev 依賴裡）。

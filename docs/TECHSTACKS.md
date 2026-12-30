@@ -7,7 +7,7 @@
 | 前端 | 原生 JavaScript | ES2022 | 無（CDN 引入）；lint 工具用 npm | eslint 9（flat config） | 手動驗證 |
 | 前端樣式 | Tailwind CSS | CDN | 無 | 無 | 手動驗證 |
 | 前端數學排版 | KaTeX | 0.16.9 CDN | 無 | 無 | 手動驗證 |
-| 後端 | FastAPI + uvicorn | 最新穩定版 | uv | ruff | pytest |
+| 後端 | FastAPI + uvicorn | 最新穩定版 | uv | ruff、pyright | pytest |
 | 資料庫 | SQLite（標準庫 `sqlite3`） | Python 內建 | — | ruff | pytest |
 | 模型連線 | 任何 OpenAI Chat Completions 相容服務（`httpx` 直接呼叫） | — | — | — | `httpx.MockTransport` |
 | Python | CPython | 3.13 | uv | — | — |
@@ -16,6 +16,7 @@
 
 - 套件管理：`uv`。`pyproject.toml` 鎖定版本，`uv sync` 安裝。
 - lint 與格式化：`ruff check` + `ruff format`，設定寫在 `pyproject.toml`。
+- 型別檢查：`pyright`，設定寫在 `pyproject.toml` 的 `[tool.pyright]`，只檢查 `app/` 與 `scripts/`（`tests/`、`verify/`、`prototypes/` 不檢查，見 [spec 0033](specs/0033-pyright型別檢查納入CI.md)）。
 - 測試：`pytest`，測試放在 `tests/`。
 - 簡繁轉換：`opencc`（官方 OpenCC 的 Python 綁定，Apache-2.0，附預編譯 wheel 與字典）。模型回覆與名稱比對用 `s2tw` 加「簡體證據」判斷，不用 `s2twp`（會改寫正體用詞），理由見 [spec 0029](specs/0029-模型簡體字轉正體.md)。升級後若 `tests/test_traditional.py` 的字表比對失敗，要重抄 `app/traditional.py` 的 `SHARED_CHARS`。
 
@@ -25,6 +26,7 @@
 uv sync
 uv run ruff check .
 uv run ruff format --check .
+uv run pyright
 uv run pytest
 uv run uvicorn app.main:app --reload
 ```

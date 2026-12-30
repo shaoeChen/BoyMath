@@ -1,5 +1,24 @@
 # 已完成工作
 
+## spec 0033：pyright 型別檢查納入 CI
+
+- 完成日期：2026-12-30
+- 來源：[spec 0033：pyright 型別檢查納入 CI](specs/0033-pyright型別檢查納入CI.md)（源自 `IDEAS.md`，owner 選定檢查範圍為 `app` 與 `scripts`）
+- 相關決策：無新增 ADR（開發工具與 CI 設定，可逆）
+
+### 內容摘要
+
+- `pyproject.toml`：dev 依賴新增 `pyright>=1.1.414`；新增 `[tool.pyright]`（`include = ["app", "scripts"]`、排除 `.venv`／`data`／`node_modules`／`prototypes`／`verify`／`tests`、`pythonVersion = "3.13"`、`typeCheckingMode = "standard"`）。`uv.lock` 更新。
+- `.github/workflows/ci.yml`：`test` job 新增 `Type check` 步驟（`uv run pyright`），在格式檢查之後、測試之前，Ubuntu 與 Windows 都跑。
+- `tests/test_docs.py`：新增 `test_pyright_is_wired_into_dev_and_ci`，鎖住 dev 依賴、`[tool.pyright]` 的 `include` 與 CI 的 `uv run pyright`。
+- 文件：spec 0033、`TECHSTACKS.md`、`CODING_STANDARDS.md`（規則 35）、`STRUCTURE.md`、`README.md`、`README.zh-TW.md`、`CONTRIBUTING.md`、`CHANGELOG.md`、`PROGRESS.md` 清空、`IDEAS.md` 移除本項。
+
+### 最終驗證
+
+- `uv run pyright`、`uv run pyright app`、`uv run pyright scripts`：0 errors、0 warnings。
+- `uv run pytest -q`：419 passed；`uv run ruff check .`、`uv run ruff format --check .`、`npm run lint` 全過。
+- 未實際觸發 GitHub Actions，CI YAML 以人工檢視與 `test_pyright_is_wired_into_dev_and_ci` 確認。
+
 ## spec 0032：匯入紀錄與批次復原
 
 - 完成日期：2026-12-30

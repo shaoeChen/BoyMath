@@ -152,7 +152,10 @@ Every solution beat has a "listen" button and the step list has "read all". Audi
 uv run pytest
 uv run ruff check .
 uv run ruff format --check .
+uv run pyright
 ```
+
+`uv run pyright` type-checks `app/` and `scripts/`.
 
 `verify/` contains browser end-to-end scripts (Playwright, already in the dev dependencies; run with `uv run python`) and the small fake servers they run against; they are development-only and not needed to use the app. The full list with ports lives in [`docs/TECHSTACKS.md`](docs/TECHSTACKS.md).
 

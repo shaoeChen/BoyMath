@@ -31,10 +31,11 @@ Run all of these before opening a pull request:
 uv run pytest
 uv run ruff check .
 uv run ruff format --check .
+uv run pyright              # type-check app/ and scripts/
 npm ci && npm run lint     # eslint for app/static/*.js
 ```
 
-CI runs the three Python commands on Ubuntu and Windows with Python 3.13, plus `npm run lint` on Ubuntu with Node.js 22. Playwright end-to-end scripts in `verify/` are optional locally (they need a running server and seeded data) and are not part of CI.
+CI runs the four Python commands on Ubuntu and Windows with Python 3.13, plus `npm run lint` on Ubuntu with Node.js 22. Playwright end-to-end scripts in `verify/` are optional locally (they need a running server and seeded data) and are not part of CI.
 
 ## Code and docs conventions
 
