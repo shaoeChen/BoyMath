@@ -279,6 +279,23 @@ agent 依某個題型生成、供考前練習的相似題目。
 - 應避免的同義詞：語音播放、text-to-speech、念題。
 - 對應：`POST /api/speech`、`app/speech.py`。
 
+### 返回鍵 back
+
+平板或瀏覽器的系統返回動作（含從螢幕左側滑返回）；面板開著時等於面板內的「回上一頁」——關閉面板回到首頁，在首頁時維持瀏覽器預設（離開網頁）。
+
+- 情境句：「在題庫面板按返回鍵，回到首頁，不會離開網頁」。
+- 面板內的「回上一頁」與 Escape 也搭同一筆瀏覽器歷史（`history.pushState`／`popstate`），不逐層返回面板內的階段；重新整理不還原面板，見 [spec 0031](specs/0031-平板返回鍵回到首頁.md)。
+- 應避免的同義詞：上一頁按鈕（指面板內的「回上一頁」）、返回按鈕、右下角箭頭。
+- 對應：`app/static/app.js` 的 `openPanel`、`requestClosePanel`、`popstate`。
+
+### 面板 panel
+
+首頁上以全螢幕覆蓋層呈現的三個入口：拍題 `#panel-upload`、題庫 `#panel-library`、考前複習 `#panel-practice`；一次只開一個，關閉即回首頁。
+
+- 情境句：「打開題庫面板」；「返回鍵會關閉面板、回到首頁」。
+- 應避免的同義詞：頁面（與整頁導航混淆）、抽屜、彈窗、modal。
+- 對應：`app/static/index.html` 的 `.panel`、`app/static/app.js` 的 `showPanel`／`closePanel`。
+
 ## 系統元件
 
 ### 解題服務 solver

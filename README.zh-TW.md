@@ -148,7 +148,7 @@ uv run uvicorn app.main:app --reload
 6. **考前複習**：點「考前衝」先看到你的主題桶；選一個主題，從下面的題型列挑一個，也可以直接搜尋跨主題。每一列看得出題幾次、上次什麼時候出、今天出幾次；可以切「最近出題」、「最久沒出題」或名稱排序。先看一次題型卡，再生成類題。拿紙筆自己算，算完對答案，錯了再點「看解題過程」，agent 會把解法講一次（2～4 拍，每拍都有「為什麼」，一次全部展開）；有設 TTS 時也可以按「全部念」聽完。桌面左右並排；手機選完會收成結果頁，按「換題型」再選。
 7. **分享與匯入**：題庫裡點進大分類，標題列的「分享」會下載一份 `.json` 分享包（題型列的「分享」只帶那個題型）；用 LINE、AirDrop 或雲端硬碟傳給別人。對方在自己的題庫按「匯入分享包」選檔案，同名的大分類與題型會合併、題目文字相同的會跳過，匯完顯示「新增幾個題型、幾題」。分享包只有文字，不含照片。
 
-三個面板（拍題、題庫、考前衝）的標題列都會固定在最上方：往下捲超過一小段，右邊會出現「回最上面」，點一下回到最上面。
+三個面板（拍題、題庫、考前衝）的標題列都會固定在最上方：往下捲超過一小段，右邊會出現「回最上面」，點一下回到最上面。面板開著時按平板或瀏覽器的返回鍵，等於按面板裡的「回上一頁」：關閉面板回到首頁，不會直接離開網頁。
 
 ## 驗證安裝
 
@@ -161,7 +161,7 @@ uv run ruff check
 uv run ruff format --check
 ```
 
-`verify/flow.js` 是瀏覽器端到端驗證腳本，需要先 `npm install playwright`；`verify/delete_flow.py` 是刪除題目流程的驗證腳本，搭配 `verify/serve_0006.py`（FakeSolver）使用；`verify/capture_flow.py` 驗證拍題流程（存第二題、不要這題），搭配 `verify/serve_0007.py`；`verify/library_flow.py` 驗證題庫整理（改名、搬題型、改題型），搭配 `verify/serve_0008.py`；`verify/backtotop_flow.py` 驗證三個面板的「回最上面」與 sticky 標題列，搭配 `verify/serve_0009.py`；`verify/lan_flow.py` 驗證平板走區網 IP 的行為（非安全來源引導、縮圖、連點只建一題），搭配 `verify/serve_0011.py`（**要綁 `0.0.0.0`，並用區網 IP 開頁面**，用 `127.0.0.1` 驗不到）；`verify/bundle_flow.py` 驗證分享包（下載、匯入、重複匯入跳過、壞檔），搭配 `verify/serve_0012.py`；`verify/tts_flow.py` 驗證朗讀（每拍「聽」、「全部念」中途可停、類題「全部念」、TTS 沒開時按鈕隱藏），搭配 `verify/serve_0013.py`（內建假 TTS；`--no-tts` 另起一個沒有 TTS 的實例驗隱藏）。這些都只在驗證時用，不影響正式系統。Python 的驗證腳本與伺服器都用 `uv run python` 跑（`playwright` 已在 dev 依賴裡）。
+`verify/flow.js` 是瀏覽器端到端驗證腳本，需要先 `npm install playwright`；`verify/delete_flow.py` 是刪除題目流程的驗證腳本，搭配 `verify/serve_0006.py`（FakeSolver）使用；`verify/capture_flow.py` 驗證拍題流程（存第二題、不要這題），搭配 `verify/serve_0007.py`；`verify/library_flow.py` 驗證題庫整理（改名、搬題型、改題型），搭配 `verify/serve_0008.py`；`verify/backtotop_flow.py` 驗證三個面板的「回最上面」與 sticky 標題列，搭配 `verify/serve_0009.py`；`verify/back_flow.py` 驗證平板返回鍵回到首頁（一個面板一筆歷史、不導頁、重新整理不還原面板），搭配 `verify/serve_0009.py`；`verify/lan_flow.py` 驗證平板走區網 IP 的行為（非安全來源引導、縮圖、連點只建一題），搭配 `verify/serve_0011.py`（**要綁 `0.0.0.0`，並用區網 IP 開頁面**，用 `127.0.0.1` 驗不到）；`verify/bundle_flow.py` 驗證分享包（下載、匯入、重複匯入跳過、壞檔），搭配 `verify/serve_0012.py`；`verify/tts_flow.py` 驗證朗讀（每拍「聽」、「全部念」中途可停、類題「全部念」、TTS 沒開時按鈕隱藏），搭配 `verify/serve_0013.py`（內建假 TTS；`--no-tts` 另起一個沒有 TTS 的實例驗隱藏）。這些都只在驗證時用，不影響正式系統。Python 的驗證腳本與伺服器都用 `uv run python` 跑（`playwright` 已在 dev 依賴裡）。
 
 ## 常見錯誤
 

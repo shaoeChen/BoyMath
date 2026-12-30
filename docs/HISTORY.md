@@ -1,5 +1,26 @@
 # 已完成工作
 
+## spec 0031：平板返回鍵回到首頁（關閉面板）
+
+- 完成日期：2026-12-29（本機驗證通過；平板實測待 owner 回報）
+- 來源：[spec 0031：平板返回鍵回到首頁（關閉面板）](specs/0031-平板返回鍵回到首頁.md)（owner 2026-12-29 回報平板上按返回就跳出網頁，確認「返回鍵就是回到首頁而已」並回覆「照草案」）
+- 相關決策：無新增 ADR（純前端可逆的介面行為）；`GLOSSARY.md` 新增「面板 panel」「返回鍵 back」兩個詞彙。
+
+### 內容摘要
+
+- `app/static/app.js`：`openPanel` 拆成 `showPanel`（畫面與載入）加 `history.pushState({ panel: name }, '')`；`popstate` 統一處理：`event.state.panel` 有值（按前進回到面板）就 `showPanel`，沒有值（按返回回到首頁）就 `closePanel`；面板內「回上一頁」與 Escape 改走 `requestClosePanel()` → `history.back()`，與返回鍵共用同一筆歷史。`openPanelElement()` 取代原本 inline 找開著面板的寫法。
+- 載入時若 `history.state.panel` 有殘留就 `history.replaceState(null, '')`：重新整理一律停在首頁，也避免從別的面板返回時退到那筆殘留 state 而重開舊面板（`verify/capture_flow.py` 的「重新整理後開題庫再 Escape」一開始就抓到這個 bug）。
+- 行為：返回鍵、面板內「回上一頁」、Escape 三者都是關閉面板回首頁；不逐層返回面板內階段（題庫大分類詳細、複習練習結果）；首頁不攔返回鍵（不壓空白歷史項目）；不改網址、不還原面板（out of scope）。
+- `app/static/index.html` 的 `app.js?v=` 跳號為 `20261229-1`。
+- 新增 `verify/back_flow.py`（搭配 `verify/serve_0009.py`）；截圖 `verify/spec0031/01-home-after-back.png`。
+- 文件：spec 0031、`GLOSSARY.md`（新增詞彙）、`STRUCTURE.md`、`CHANGELOG.md`、`README.zh-TW.md` 與 `README.md` 驗證列表。
+
+### 最終驗證
+
+- `verify/back_flow.py` 全過（首頁不 push 歷史、三個面板返回鍵關閉面板不導頁、開著面板時重新整理停在首頁並清掉殘留 state、面板內按鈕與 Escape 不殘留歷史、前進重開面板、返回關閉時停相機、390 px 無溢出無 console error）。
+- 回歸：`verify/backtotop_flow.py`、`verify/capture_flow.py` 全過。
+- `uv run pytest -q`：395 passed；`uv run ruff check .`、`uv run ruff format --check .`、`npm run lint` 全過。
+
 ## spec 0030：解題步驟 `math` 的多位數指數顯示修正
 
 - 完成日期：2026-12-29（使用者遠端驗收通過）

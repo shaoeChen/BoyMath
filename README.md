@@ -140,7 +140,7 @@ Every solution beat has a "listen" button and the step list has "read all". Audi
 
 1. **Take a photo** — on desktop the in-page camera; on a tablet the native camera or photo picker. Bad shot? "Not this one" deletes the problem and its photo immediately.
 2. **Think first** — pattern card, then 3–4 questions with hidden answers, then a one-line insight.
-3. **Watch the solution** — beats appear on demand; each has the working, a "why", and finally the answer. The header stays sticky so "back" is always reachable.
+3. **Watch the solution** — beats appear on demand; each has the working, a "why", and finally the answer. The header stays sticky so "back" is always reachable. With a panel open, the tablet/browser back button acts like the in-panel "回上一頁" button: it closes the panel and returns home instead of leaving the page.
 4. **Save the pattern** — the model guesses a category and a pattern; both are editable, and near-duplicate names are folded into existing ones. New categories can be created inline.
 5. **Organize** — rename or merge categories, move a pattern (with its problems and cards) to another category, delete a problem (its steps and photo go too).
 6. **Exam prep** — pick a topic bucket, choose a pattern (or search across topics), see generation history, generate similar problems, solve on paper, reveal the solution.

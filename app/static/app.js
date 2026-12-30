@@ -310,8 +310,16 @@ document.querySelectorAll('.panel').forEach((panel) => {
 
 /* ---------- 面板 ---------- */
 
-function openPanel(name) {
+function openPanelElement() {
+  return [...document.querySelectorAll('.panel')].find(
+    (panel) => !panel.classList.contains('hidden'),
+  );
+}
+
+function showPanel(name) {
   const panel = qs(`#panel-${name}`);
+  const open = openPanelElement();
+  if (open && open !== panel) closePanel(open);
   panel.classList.remove('hidden');
   document.body.classList.add('overflow-hidden');
   if (name === 'library') loadLibrary();
@@ -321,26 +329,47 @@ function openPanel(name) {
   requestAnimationFrame(() => syncBackToTop(panel));
 }
 
+function openPanel(name) {
+  showPanel(name);
+  history.pushState({ panel: name }, '');
+}
+
 function closePanel(panel) {
   panel.classList.add('hidden');
   document.body.classList.remove('overflow-hidden');
   stopCamera();
 }
 
+// 面板內的「回上一頁」與 Escape 和返回鍵共用同一筆歷史項目，否則會留下多餘的項目。
+function requestClosePanel() {
+  if (!openPanelElement()) return;
+  history.back();
+}
+
+// 重新整理時瀏覽器會保留上一筆 pushState 的 state；清掉它，重新整理後一律停在首頁。
+if (history.state && history.state.panel) history.replaceState(null, '');
+
+window.addEventListener('popstate', (event) => {
+  const name = event.state && event.state.panel;
+  if (name) {
+    showPanel(name);
+    return;
+  }
+  const open = openPanelElement();
+  if (open) closePanel(open);
+});
+
 document.querySelectorAll('[data-open]').forEach((button) => {
   button.addEventListener('click', () => openPanel(button.dataset.open));
 });
 
 document.querySelectorAll('[data-close]').forEach((button) => {
-  button.addEventListener('click', () => closePanel(button.closest('.panel')));
+  button.addEventListener('click', () => requestClosePanel());
 });
 
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
-  const open = [...document.querySelectorAll('.panel')].find(
-    (panel) => !panel.classList.contains('hidden'),
-  );
-  if (open) closePanel(open);
+  requestClosePanel();
 });
 
 /* ---------- 首頁統計 ---------- */
