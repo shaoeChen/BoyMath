@@ -146,7 +146,7 @@ Every solution beat has a "listen" button and the step list has "read all". Audi
 5. **Organize** — rename or merge categories, move a pattern (with its problems and cards) to another category, delete a problem (its steps and photo go too).
 6. **Exam prep** — pick a topic bucket, choose a pattern (or search across topics), see generation history, generate similar problems, solve on paper, reveal the solution.
 7. **Share** — export a `.json` bundle from a category, a pattern, or a practice set result/log (text only, no photos; figures and hints included); the receiver imports it and same-named categories/patterns merge, duplicate problem text is skipped. Each import is listed under 匯入紀錄 in the library toolbar; press 批次復原 to delete that import's still-present problems in one go (categories, patterns and cards stay; retyped problems still count; cannot be undone).
-8. **See what you have earned** — press 題型地圖 in the library toolbar to see the stars of every pattern. Accepting several items of one practice set counts once.
+8. **See what you have earned** — tap the star card on the home page (or 題型地圖 in the library toolbar) to see the stars of every pattern. Accepting several items of one practice set counts once.
 
 ## Verify the install
 

@@ -9,7 +9,7 @@
 ### 內容摘要
 
 - 後端：`PatternSummary.accepted_set_count`；驗收回應新增 `pattern_name`、`accepted_set_count`、`completed_new_set`；`db.get_accept_progress`。不改資料表。
-- 前端：題庫面板新增「題型地圖」階段；練習紀錄驗收完成第 1、3、6 組時顯示星星慶祝，其他組顯示 toast。
+- 前端：題庫面板新增「題型地圖」階段；首頁「你目前的樣子」新增星星總數卡片，可直接打開地圖；練習紀錄驗收完成第 1、3、6 組時顯示星星慶祝，其他組顯示 toast。
 - 文件：`GLOSSARY.md` 新增「題型地圖」「完成組數」「星等」；更新 `STRUCTURE.md`、`TECHSTACKS.md`、兩份 README、`CHANGELOG.md`。
 
 ### 最終驗證

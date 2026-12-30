@@ -344,6 +344,7 @@ function closePanel(panel) {
   stopCamera();
   closeRevertConfirm();
   closeStarCelebration();
+  loadHomeStars();
 }
 
 // 面板內的「回上一頁」與 Escape 和返回鍵共用同一筆歷史項目，否則會留下多餘的項目。
@@ -413,6 +414,16 @@ async function loadStats() {
   qs('#home-library-summary').textContent = state.categories.length
     ? `已經存了 ${state.categories.length} 個大分類、${patternTotal} 種題型、${problemTotal} 題。`
     : '還沒有任何題目，先拍一題進來。';
+}
+
+async function loadHomeStars() {
+  try {
+    const patterns = await api('/api/patterns?include_empty=true');
+    const total = patterns.reduce((sum, item) => sum + starLevel(item.accepted_set_count), 0);
+    qs('#stat-stars').textContent = String(total);
+  } catch {
+    /* 星星數只是摘要，抓不到就保留原本的數字 */
+  }
 }
 
 /* ---------- 相機 ---------- */
@@ -3417,6 +3428,11 @@ qs('#btnImport').addEventListener('click', () => qs('#bundleInput').click());
 qs('#btnImportHistory').addEventListener('click', showImportHistory);
 qs('#btnBackLibrary').addEventListener('click', () => loadLibrary());
 qs('#btnPatternMap').addEventListener('click', showPatternMap);
+qs('#homeStarIcon').appendChild(starIcon(true));
+qs('#btnHomePatternMap').addEventListener('click', () => {
+  openPanel('library');
+  showPatternMap();
+});
 qs('#btnBackFromMap').addEventListener('click', () => loadLibrary());
 qs('#starCelebration').addEventListener('click', closeStarCelebration);
 qs('#btnCancelRevert').addEventListener('click', closeRevertConfirm);
@@ -3440,4 +3456,5 @@ qs('#hostBadge').textContent = location.host;
 
 ensureSpeech();
 loadStats();
+loadHomeStars();
 checkHealth();

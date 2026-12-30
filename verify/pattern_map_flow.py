@@ -80,6 +80,17 @@ with sync_playwright() as p:
     page.goto(BASE, wait_until="load")
     party = page.locator("#starCelebration")
 
+    # 0. 首頁卡片：星星總數（0＋1＋2＋3），點了直接到地圖，回題庫仍是列表
+    page.wait_for_function("document.querySelector('#stat-stars').textContent === '6'")
+    page.screenshot(path=SHOTS / "00-home.png", full_page=True)
+    page.click("#btnHomePatternMap")
+    page.wait_for_selector(".pattern-map-card")
+    assert not page.locator("#libraryHome").is_visible()
+    page.click("#btnBackFromMap")
+    page.wait_for_selector("#categoryList button")
+    page.go_back()
+    page.wait_for_selector("#panel-library", state="hidden")
+
     # 1. 地圖：舊驗收紀錄直接反映，0／2／3／7 組的星等，題目刪光仍保留
     open_map(page)
     assert [filled(page, n) for n in ("負指數", "斜三角形", "題目刪光的題型", "同底數相乘")] == [0, 1, 2, 3]
@@ -148,6 +159,8 @@ with sync_playwright() as p:
             assert toast.inner_text() == f"「負指數」完成第 {count} 組！"
     page.go_back()
     page.wait_for_selector("#panel-practice", state="hidden")
+    # 驗收後回首頁，不必重新整理就看到新的星星數
+    page.wait_for_function("document.querySelector('#stat-stars').textContent === '9'")
     open_map(page)
     assert filled(page, "負指數") == 3 and "完成 7 組" in card(page, "負指數").inner_text()
     page.go_back()
@@ -169,6 +182,8 @@ with sync_playwright() as p:
     # 8. 390 px 與減少動態效果
     mobile = watch(browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce"))
     mobile.goto(BASE, wait_until="load")
+    mobile.screenshot(path=SHOTS / "06-mobile-home.png", full_page=True)
+    assert not mobile.evaluate("document.documentElement.scrollWidth > window.innerWidth")
     open_map(mobile)
     assert not mobile.evaluate("document.documentElement.scrollWidth > window.innerWidth")
     panel_overflow = "(() => { const p = document.querySelector('#panel-library'); return p.scrollWidth > p.clientWidth; })()"
