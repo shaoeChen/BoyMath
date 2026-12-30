@@ -1,5 +1,22 @@
 # 已完成工作
 
+## spec 0034：題型地圖
+
+- 完成日期：2026-12-30
+- 來源：[spec 0034：題型地圖](specs/0034-題型地圖.md)（源自 `IDEAS.md`「題型技能樹」，owner 試用三版原型後選 A 星星卡並核准 spec）
+- 相關決策：無新增 ADR（星等即時算出、不落地，可逆）
+
+### 內容摘要
+
+- 後端：`PatternSummary.accepted_set_count`；驗收回應新增 `pattern_name`、`accepted_set_count`、`completed_new_set`；`db.get_accept_progress`。不改資料表。
+- 前端：題庫面板新增「題型地圖」階段；練習紀錄驗收完成第 1、3、6 組時顯示星星慶祝，其他組顯示 toast。
+- 文件：`GLOSSARY.md` 新增「題型地圖」「完成組數」「星等」；更新 `STRUCTURE.md`、`TECHSTACKS.md`、兩份 README、`CHANGELOG.md`。
+
+### 最終驗證
+
+- pytest 427 passed（新增 8 個，`tests/test_pattern_map.py`）；`ruff check`、`ruff format --check`、`pyright`、`npm run lint` 全過。
+- `verify/pattern_map_flow.py` 全過（1440／390 px、減少動態效果、返回鍵、Escape、空狀態與載入失敗）；截圖在 `verify/spec0034/`。
+
 ## spec 0033：pyright 型別檢查納入 CI
 
 - 完成日期：2026-12-30

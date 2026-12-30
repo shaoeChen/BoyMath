@@ -283,7 +283,15 @@ def accept_practice_item(
     row = db.toggle_practice_item_accept(conn, set_id, item_no)
     if row is None:
         raise HTTPException(status_code=404, detail={"reason": "item_not_found"})
-    return PracticeItemAcceptResponse(item_no=row["item_no"], accepted_at=row["accepted_at"])
+    result = PracticeItemAcceptResponse(item_no=row["item_no"], accepted_at=row["accepted_at"])
+    progress = db.get_accept_progress(conn, set_id, item_no)
+    if progress is not None:
+        result.pattern_name = progress["pattern_name"]
+        result.accepted_set_count = progress["accepted_set_count"]
+        result.completed_new_set = (
+            row["accepted_at"] is not None and progress["accepted_in_set"] == 1
+        )
+    return result
 
 
 @router.post("/{set_id}/items/{item_no}/redo", response_model=PracticeItemRedoResponse)

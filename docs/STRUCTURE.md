@@ -111,6 +111,7 @@ FastAPI ──┬── SQLite（data/boymath.db）
 18. `POST /api/practice-sets/{id}/items/{no}/redo` body `{delta: 1 | -1}` 加減 `practice_item.redo_count`（最低 0）；`POST …/assist` 切換 `practice_item.assisted`。兩者與驗收獨立、不寫 `app_log`（見 [ADR 0016](adr/0016-練習紀錄加重寫次數與需要協助.md)）。
 19. `GET /api/import-batches`（新到舊、`limit` 1–200）回匯入批次與目前還在題庫的 `remaining`；`POST /api/import-batches/{id}/revert` 在同一個 transaction 刪掉該批次還在題庫的題目與 `solution_step`、標記 `reverted_at`、寫 `app_log` `import_reverted`（題型、大分類與題型卡保留；改過題型仍算該批；404 `import_batch_not_found`、409 `import_batch_already_reverted`）。題庫面板工具列的「匯入紀錄」列出批次與「批次復原」（confirm 覆蓋層）。見 [spec 0032](specs/0032-匯入紀錄與批次復原.md)。
 20. `GET /api/reports/weekly?week_start=`（省略＝本週，週一到週日、伺服器本機時區）→ `report.build_report_facts` 從 `db.list_report_items`／`db.list_report_patterns` 即時算報告事實（只有題型名、大分類名與整數，不含題目文字與答案；題型覆蓋算到該週週日）→ 有 `parent_report` 存檔就回存檔並比對事實（不比 `as_of` 與下一步）標 `stale`；沒有活動回固定文字「這週沒有練習紀錄」。`POST /api/reports/weekly` 有活動才呼叫 `solver.generate_parent_report`（`kind="parent_report"`，經共用 semaphore；`report_problems` 檢查句數、條數、名稱與 `BANNED_REPORT_TERMS`，不合格帶錯誤重試一次）→ 存檔覆蓋同一週 → 回同 GET 的格式。週起點不合法回 422 `invalid_week`，模型錯誤沿用 503 `llm_not_configured`、502 `agent_failed`；失敗時不產生模板報告，前端只顯示錯誤與題型覆蓋。見 [spec 0024](specs/0024-家長報告書.md)。
+21. 題型地圖（[spec 0034](specs/0034-題型地圖.md)）：`GET /api/patterns` 附 `accepted_set_count`（有驗收類題的 `COUNT(DISTINCT practice_set_id)`），前端以 `STAR_THRESHOLDS` 換算星等，不落地。`POST /api/practice-sets/{id}/items/{no}/accept` 回應附 `pattern_name`、`accepted_set_count`、`completed_new_set`（來自 `db.get_accept_progress`），前端據此決定要不要慶祝。
 
 ## 開發指令
 

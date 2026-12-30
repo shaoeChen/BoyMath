@@ -388,6 +388,8 @@ def get_pattern_stats(conn: sqlite3.Connection, pattern_id: int) -> sqlite3.Row:
         "   THEN ps.id END) AS generated_today_count,"
         " COALESCE(SUM(CASE WHEN pi.accepted_at IS NOT NULL THEN 1 ELSE 0 END), 0)"
         "   AS accepted_count,"
+        " COUNT(DISTINCT CASE WHEN pi.accepted_at IS NOT NULL THEN pi.practice_set_id END)"
+        "   AS accepted_set_count,"
         " MAX(pi.accepted_at) AS last_accepted_at"
         " FROM practice_item AS pi"
         " JOIN practice_set AS ps ON ps.id = pi.practice_set_id"
@@ -429,6 +431,9 @@ def list_patterns(
         " (SELECT COUNT(*) FROM practice_item AS pi"
         "   WHERE pi.pattern_id = pat.id AND pi.accepted_at IS NOT NULL)"
         "   AS accepted_count,"
+        " (SELECT COUNT(DISTINCT pi.practice_set_id) FROM practice_item AS pi"
+        "   WHERE pi.pattern_id = pat.id AND pi.accepted_at IS NOT NULL)"
+        "   AS accepted_set_count,"
         " (SELECT MAX(pi.accepted_at) FROM practice_item AS pi"
         "   WHERE pi.pattern_id = pat.id)"
         "   AS last_accepted_at"
@@ -1045,6 +1050,26 @@ def toggle_practice_item_accept(
     conn.commit()
     return conn.execute(
         "SELECT item_no, accepted_at FROM practice_item WHERE practice_set_id = ? AND item_no = ?",
+        (set_id, item_no),
+    ).fetchone()
+
+
+def get_accept_progress(conn: sqlite3.Connection, set_id: int, item_no: int) -> sqlite3.Row | None:
+    """取得類題所屬題型的名稱、完成組數，以及這個練習組中該題型已驗收的題數。
+
+    類題沒有題型歸屬時回 None。
+    """
+    return conn.execute(
+        "SELECT pat.name AS pattern_name,"
+        " (SELECT COUNT(DISTINCT pi.practice_set_id) FROM practice_item AS pi"
+        "   WHERE pi.pattern_id = pat.id AND pi.accepted_at IS NOT NULL)"
+        "   AS accepted_set_count,"
+        " (SELECT COUNT(*) FROM practice_item AS pi"
+        "   WHERE pi.pattern_id = pat.id AND pi.accepted_at IS NOT NULL"
+        "   AND pi.practice_set_id = item.practice_set_id)"
+        "   AS accepted_in_set"
+        " FROM practice_item AS item JOIN pattern AS pat ON pat.id = item.pattern_id"
+        " WHERE item.practice_set_id = ? AND item.item_no = ?",
         (set_id, item_no),
     ).fetchone()
 

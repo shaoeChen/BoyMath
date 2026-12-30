@@ -343,6 +343,7 @@ function closePanel(panel) {
   document.body.classList.remove('overflow-hidden');
   stopCamera();
   closeRevertConfirm();
+  closeStarCelebration();
 }
 
 // 面板內的「回上一頁」與 Escape 和返回鍵共用同一筆歷史項目，否則會留下多餘的項目。
@@ -374,6 +375,10 @@ document.querySelectorAll('[data-close]').forEach((button) => {
 
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
+  if (!qs('#starCelebration').classList.contains('hidden')) {
+    closeStarCelebration();
+    return;
+  }
   if (!qs('#revertConfirm').classList.contains('hidden')) {
     closeRevertConfirm();
     return;
@@ -1503,7 +1508,148 @@ function showImportHistory() {
   loadImportHistory();
 }
 
+/* ---------- 題型地圖與星等（spec 0034） ---------- */
+
+const STAR_THRESHOLDS = [1, 3, 6];
+const CELEBRATION_MS = 3200;
+const CONFETTI_COUNT = 18;
+
+function starLevel(setCount) {
+  return STAR_THRESHOLDS.filter((threshold) => setCount >= threshold).length;
+}
+
+function starIcon(filled) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', filled ? 'star-icon is-filled' : 'star-icon');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute(
+    'd',
+    'M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.2-5.9 3.2 1.2-6.5L2.5 9.4l6.6-.9z',
+  );
+  svg.appendChild(path);
+  return svg;
+}
+
+function renderPatternMapCard(pattern) {
+  const setCount = pattern.accepted_set_count;
+  const level = starLevel(setCount);
+  const card = el('li', `pattern-map-card is-level-${level}`);
+  const stars = el('span', 'pattern-map-stars');
+  STAR_THRESHOLDS.forEach((_, index) => stars.appendChild(starIcon(index < level)));
+  card.append(
+    stars,
+    el('span', 'pattern-map-name', pattern.name),
+    el('span', 'sr-only', `${level} 顆星`),
+  );
+  if (setCount > 0) card.appendChild(el('span', 'pattern-map-count', `完成 ${setCount} 組`));
+  return card;
+}
+
+function renderPatternMap(patterns) {
+  const list = qs('#patternMapList');
+  const summary = qs('#patternMapSummary');
+  list.replaceChildren();
+  // 題目刪光但驗收過的題型仍要留著，小孩的成果才不會因為整理題庫而消失。
+  const shown = patterns.filter(
+    (pattern) => pattern.problem_count > 0 || pattern.accepted_set_count > 0,
+  );
+  if (!shown.length) {
+    summary.textContent = '還沒有題型。先拍一題進來吧。';
+    return;
+  }
+
+  const setTotal = shown.reduce((sum, pattern) => sum + pattern.accepted_set_count, 0);
+  const starred = shown.filter((pattern) => pattern.accepted_set_count > 0).length;
+  summary.textContent = setTotal
+    ? `你已經完成 ${setTotal} 組練習，拿到星星的題型有 ${starred} 個。`
+    : '驗收第一組練習，就會拿到第一顆星。';
+
+  const groups = new Map();
+  shown.forEach((pattern) => {
+    if (!groups.has(pattern.category_id)) groups.set(pattern.category_id, []);
+    groups.get(pattern.category_id).push(pattern);
+  });
+  groups.forEach((members) => {
+    const section = el('section', 'mb-7');
+    const grid = el('ul', 'pattern-map-grid');
+    members.forEach((pattern) => grid.appendChild(renderPatternMapCard(pattern)));
+    section.append(
+      el('h3', 'font-display text-xl font-bold mb-3', members[0].category_name),
+      grid,
+    );
+    list.appendChild(section);
+  });
+}
+
+async function showPatternMap() {
+  qs('#libraryHome').classList.add('hidden');
+  qs('#patternMap').classList.remove('hidden');
+  qs('#patternMapList').replaceChildren();
+  qs('#patternMapSummary').textContent = '載入中…';
+  try {
+    renderPatternMap(await api('/api/patterns?include_empty=true'));
+  } catch (error) {
+    qs('#patternMapSummary').textContent = error.message;
+  }
+}
+
+let celebrationTimer = null;
+let celebrationReturnFocus = null;
+
+function closeStarCelebration() {
+  clearTimeout(celebrationTimer);
+  qs('#starCelebration').classList.add('hidden');
+  if (celebrationReturnFocus) celebrationReturnFocus.focus();
+  celebrationReturnFocus = null;
+}
+
+function openStarCelebration(patternName, level, returnFocus) {
+  const overlay = qs('#starCelebration');
+  const box = el('span', 'star-celebration-box');
+  const stars = el('span', 'star-celebration-stars');
+  STAR_THRESHOLDS.forEach((_, index) => {
+    const icon = starIcon(index < level);
+    if (index === level - 1) icon.classList.add('is-new');
+    stars.appendChild(icon);
+  });
+  for (let index = 0; index < CONFETTI_COUNT; index += 1) {
+    const angle = (index / CONFETTI_COUNT) * Math.PI * 2;
+    const bit = el('span', 'star-confetti');
+    bit.style.setProperty('--x', `${Math.round(Math.cos(angle) * 190)}px`);
+    bit.style.setProperty('--y', `${Math.round(Math.sin(angle) * 150)}px`);
+    box.appendChild(bit);
+  }
+  const title = `拿到第 ${level} 顆星！`;
+  box.append(
+    stars,
+    el('span', 'star-celebration-title', title),
+    el('span', 'star-celebration-name', patternName),
+  );
+  overlay.replaceChildren(box);
+  overlay.classList.remove('hidden');
+  qs('#starStatus').textContent = `${patternName}，${title}`;
+  celebrationReturnFocus = returnFocus;
+  overlay.focus();
+  clearTimeout(celebrationTimer);
+  celebrationTimer = setTimeout(closeStarCelebration, CELEBRATION_MS);
+}
+
+function showAcceptProgress(result, returnFocus) {
+  // 等回應時面板可能已經關了，不要在首頁跳出慶祝。
+  if (!result.completed_new_set || !openPanelElement()) return;
+  const setCount = result.accepted_set_count;
+  if (STAR_THRESHOLDS.includes(setCount)) {
+    openStarCelebration(result.pattern_name, starLevel(setCount), returnFocus);
+  } else {
+    toast(`「${result.pattern_name}」完成第 ${setCount} 組！`, 'ok');
+  }
+}
+
 async function loadLibrary() {
+  qs('#patternMap').classList.add('hidden');
   qs('#importHistory').classList.add('hidden');
   qs('#libraryHome').classList.remove('hidden');
   refreshImportBatches();
@@ -2877,8 +3023,9 @@ function renderPracticeLogItem(set, item, onAcceptChange) {
 
   acceptButton.addEventListener('click', async () => {
     acceptButton.disabled = true;
+    let result = null;
     try {
-      const result = await api(`/api/practice-sets/${set.id}/items/${item.item_no}/accept`, {
+      result = await api(`/api/practice-sets/${set.id}/items/${item.item_no}/accept`, {
         method: 'POST',
       });
       item.accepted_at = result.accepted_at;
@@ -2890,6 +3037,7 @@ function renderPracticeLogItem(set, item, onAcceptChange) {
     } finally {
       acceptButton.disabled = false;
     }
+    if (result) showAcceptProgress(result, acceptButton);
   });
 
   const showAnswer = () => {
@@ -3268,6 +3416,9 @@ window.addEventListener('afterprint', () => {
 qs('#btnImport').addEventListener('click', () => qs('#bundleInput').click());
 qs('#btnImportHistory').addEventListener('click', showImportHistory);
 qs('#btnBackLibrary').addEventListener('click', () => loadLibrary());
+qs('#btnPatternMap').addEventListener('click', showPatternMap);
+qs('#btnBackFromMap').addEventListener('click', () => loadLibrary());
+qs('#starCelebration').addEventListener('click', closeStarCelebration);
 qs('#btnCancelRevert').addEventListener('click', closeRevertConfirm);
 qs('#btnConfirmRevert').addEventListener('click', confirmRevert);
 qs('#revertConfirm').addEventListener('click', (event) => {

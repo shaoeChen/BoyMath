@@ -41,6 +41,7 @@ def _summary(conn: sqlite3.Connection, row: sqlite3.Row) -> PatternSummary:
         last_generated_at=stats["last_generated_at"],
         generated_today_count=stats["generated_today_count"],
         accepted_count=stats["accepted_count"],
+        accepted_set_count=stats["accepted_set_count"],
         last_accepted_at=stats["last_accepted_at"],
         has_guide=row["guide_json"] is not None,
     )
@@ -65,6 +66,7 @@ def list_patterns(
             last_generated_at=row["last_generated_at"],
             generated_today_count=row["generated_today_count"],
             accepted_count=row["accepted_count"],
+            accepted_set_count=row["accepted_set_count"],
             last_accepted_at=row["last_accepted_at"],
             has_guide=row["guide_json"] is not None,
         )

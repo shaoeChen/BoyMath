@@ -264,6 +264,7 @@ class PatternSummary(BaseModel):
     last_generated_at: str | None
     generated_today_count: int
     accepted_count: int = 0
+    accepted_set_count: int = 0
     last_accepted_at: str | None = None
     has_guide: bool = False
 
@@ -422,10 +423,13 @@ class PracticeLogSet(BaseModel):
 
 
 class PracticeItemAcceptResponse(BaseModel):
-    """驗收切換後的最新狀態。"""
+    """驗收切換後的最新狀態，以及類題所屬題型的完成組數。"""
 
     item_no: int
     accepted_at: str | None = None
+    pattern_name: str | None = None
+    accepted_set_count: int = 0
+    completed_new_set: bool = False
 
 
 class PracticeItemRedoRequest(BaseModel):

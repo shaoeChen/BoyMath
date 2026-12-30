@@ -18,6 +18,7 @@ A self-hosted math tutor for middle school students. Take a photo of a problem a
 - **Your own library** — categories are your topic buckets, patterns are specific techniques; rename, merge, move and delete without losing problems.
 - **Exam prep** — pick a pattern or search across topics, generate similar problems, solve on paper, then reveal the worked solution.
 - **Practice log with parent sign-off** — a parent checks the paper and taps OK; the app records *accepted*, never the child's answers. The parent can also tap "redo" or "needed help" on an item.
+- **Pattern map** — each pattern earns up to three stars as accepted practice sets add up (1, 3 and 6 sets), with a small celebration the moment a parent taps OK. No percentages, no rankings.
 - **Weekly parent report** — on demand, the model turns the week's practice log into a short, neutral summary: what was learned, where to practise a bit more, next steps, and pattern coverage. No scores, rankings or comparisons.
 - **Read aloud (optional)** — per-beat "listen" and "read all" through a local OpenAI-compatible TTS service.
 - **Share bundles** — export a category, a pattern, or a generated practice set as a text-only `.json` bundle (figures and hints included); importing merges by name and skips duplicate problem text. Every successful import is recorded under 匯入紀錄, where a wrong import can be reverted in one batch (that import's still-present problems are deleted; categories, patterns and cards stay).
@@ -145,6 +146,7 @@ Every solution beat has a "listen" button and the step list has "read all". Audi
 5. **Organize** — rename or merge categories, move a pattern (with its problems and cards) to another category, delete a problem (its steps and photo go too).
 6. **Exam prep** — pick a topic bucket, choose a pattern (or search across topics), see generation history, generate similar problems, solve on paper, reveal the solution.
 7. **Share** — export a `.json` bundle from a category, a pattern, or a practice set result/log (text only, no photos; figures and hints included); the receiver imports it and same-named categories/patterns merge, duplicate problem text is skipped. Each import is listed under 匯入紀錄 in the library toolbar; press 批次復原 to delete that import's still-present problems in one go (categories, patterns and cards stay; retyped problems still count; cannot be undone).
+8. **See what you have earned** — press 題型地圖 in the library toolbar to see the stars of every pattern. Accepting several items of one practice set counts once.
 
 ## Verify the install
 

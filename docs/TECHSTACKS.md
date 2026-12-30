@@ -63,6 +63,7 @@ uv run python verify/frontend_lint.py
 | `verify/spec0024/flow.py` | `verify/serve_0024.py` | 8130 | 練習紀錄的家長標記與家長報告（1440／390 px） |
 | `verify/spec0025/flow.py` | `verify/spec0025/serve_0025.py` | 8136 | 幾何題配圖（1440／390 px） |
 | `verify/import_history_flow.py` | `verify/serve_0032.py` | 8135 | 匯入紀錄與批次復原 |
+| `verify/pattern_map_flow.py` | `verify/serve_0034.py` | 8137 | 題型地圖、驗收當下的星星慶祝（1440／390 px、減少動態效果） |
 | （無 flow，人工在瀏覽器驗） | `verify/serve_0030.py` | 8132（**綁 `0.0.0.0`**，供遠端／平板驗） | 解題步驟多位數指數顯示 |
 | `verify/flow.js` | — | — | 最早的拍題／題庫流程截圖（Node Playwright；需另裝） |
 | `verify/frontend_lint.py` | — | — | 跑前端 `eslint`（需先 `npm ci`；CI 的 `frontend-lint` job 跑 `npm run lint`） |

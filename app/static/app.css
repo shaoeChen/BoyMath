@@ -1414,3 +1414,180 @@ body {
     page-break-inside: avoid;
   }
 }
+
+/* ---------- 題型地圖與星等（spec 0034） ---------- */
+
+.star-icon {
+  width: 30px;
+  height: 30px;
+  fill: #e2e8f0;
+  stroke: #cbd5e1;
+  stroke-linejoin: round;
+}
+
+.star-icon.is-filled {
+  fill: #f59e0b;
+  stroke: #d97706;
+}
+
+.pattern-map-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pattern-map-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 138px;
+  padding: 20px 12px 14px;
+  border: 1px solid #d5e1f8;
+  border-radius: 16px;
+  background: #fff;
+  text-align: center;
+}
+
+.pattern-map-card.is-level-0 {
+  border-style: dashed;
+  background: transparent;
+}
+
+.pattern-map-card.is-level-3 {
+  border-color: #f5c65b;
+  background: #fff7e0;
+}
+
+.pattern-map-stars {
+  display: flex;
+  gap: 3px;
+  margin-bottom: 10px;
+}
+
+.pattern-map-name {
+  max-width: 100%;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.pattern-map-card.is-level-0 .pattern-map-name {
+  color: #475569;
+  font-weight: 500;
+}
+
+.pattern-map-count {
+  margin-top: 2px;
+  color: #475569;
+  font-size: 13px;
+}
+
+.star-celebration {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 24px;
+  border: 0;
+  background: rgba(15, 23, 42, .5);
+  cursor: pointer;
+}
+
+.star-celebration.hidden {
+  display: none;
+}
+
+.star-celebration:focus-visible {
+  outline: none;
+}
+
+.star-celebration:focus-visible .star-celebration-box {
+  outline: 3px solid #2563eb;
+  outline-offset: 4px;
+}
+
+.star-celebration-box {
+  position: relative;
+  display: block;
+  width: min(360px, 100%);
+  padding: 34px 28px;
+  border-radius: 26px;
+  background: #fff;
+  color: #0f172a;
+}
+
+.star-celebration-stars {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.star-celebration-stars .star-icon {
+  width: 72px;
+  height: 72px;
+}
+
+.star-celebration-stars .is-new {
+  animation: star-pop .8s .25s var(--spring) both;
+}
+
+.star-celebration-title {
+  display: block;
+  font: 800 28px/1.3 "Baloo 2", "Noto Sans TC", system-ui, sans-serif;
+}
+
+.star-celebration-name {
+  display: block;
+  margin-top: 4px;
+  color: #475569;
+  overflow-wrap: anywhere;
+}
+
+.star-confetti {
+  position: absolute;
+  top: 32%;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: #2563eb;
+  animation: star-burst 1.2s .35s ease-out both;
+}
+
+.star-confetti:nth-child(3n) {
+  background: #f59e0b;
+}
+
+.star-confetti:nth-child(3n + 1) {
+  background: #ec4899;
+}
+
+@keyframes star-pop {
+  0% { transform: scale(.3); }
+  60% { transform: scale(1.2); }
+  100% { transform: none; }
+}
+
+@keyframes star-burst {
+  0% { opacity: 0; transform: none; }
+  15% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--x), var(--y)) rotate(240deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .star-celebration-stars .is-new {
+    animation: none;
+  }
+
+  .star-confetti {
+    display: none;
+  }
+}
